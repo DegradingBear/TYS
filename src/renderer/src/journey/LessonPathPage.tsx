@@ -5,6 +5,7 @@ import { InlineEdit } from '../components/InlineEdit'
 import { TopBar } from '../components/TopBar'
 import type { MenuItem } from '../components/Menu'
 import { GoalActionsMenu } from '../goals/GoalActions'
+import { FeedbackBox } from '../lesson/FeedbackBox'
 import { useLoad } from '../lib/useLoad'
 import { useNav } from '../nav'
 import { GoalEditChat } from './GoalEditChat'
@@ -16,7 +17,14 @@ import './path.css'
  * A goal's lessons as a path, top to bottom: finished lessons ticked off, the next one
  * highlighted (and scrolled into view), with progress and study statistics alongside.
  */
-export function LessonPathPage({ goalId }: { goalId: string }): React.JSX.Element {
+export function LessonPathPage({
+  goalId,
+  feedbackFor
+}: {
+  goalId: string
+  /** A lesson just marked complete, to ask for feedback on. */
+  feedbackFor?: string
+}): React.JSX.Element {
   const { navigate } = useNav()
   const goal = useLoad(() => window.api.goals.get(goalId), [goalId])
   const g = goal.data
@@ -45,7 +53,12 @@ export function LessonPathPage({ goalId }: { goalId: string }): React.JSX.Elemen
           <p className="muted container">This goal no longer exists.</p>
         ) : null}
         {g ? (
-          <PathView goal={g} onChanged={reload} onDeleted={() => navigate({ page: 'home' })} />
+          <PathView
+            goal={g}
+            feedbackFor={feedbackFor}
+            onChanged={reload}
+            onDeleted={() => navigate({ page: 'home' })}
+          />
         ) : null}
       </main>
     </div>
@@ -57,8 +70,16 @@ interface GoalHandlers {
   onDeleted: () => void
 }
 
-function PathView({ goal, ...handlers }: { goal: GoalDetail } & GoalHandlers): React.JSX.Element {
+function PathView({
+  goal,
+  feedbackFor,
+  ...handlers
+}: { goal: GoalDetail; feedbackFor?: string } & GoalHandlers): React.JSX.Element {
   const { navigate } = useNav()
+  const [feedbackDone, setFeedbackDone] = useState(false)
+  const feedbackLesson = feedbackDone
+    ? undefined
+    : goal.lessons.find((l) => l.id === feedbackFor && l.progress === 'completed')
   const stats = goalStats(goal)
   const lessons = [...goal.lessons].sort((a, b) => a.position - b.position)
   const [renaming, setRenaming] = useState(false)
@@ -112,6 +133,15 @@ function PathView({ goal, ...handlers }: { goal: GoalDetail } & GoalHandlers): R
           {showDescription ? <p className="path-head__desc">{description}</p> : null}
           {lessons.length ? <Progress stats={stats} /> : null}
         </header>
+        {feedbackLesson ? (
+          <div className="path-feedback">
+            <FeedbackBox
+              lessonId={feedbackLesson.id}
+              lessonTitle={feedbackLesson.title}
+              onDone={() => setFeedbackDone(true)}
+            />
+          </div>
+        ) : null}
         {lessons.length ? (
           <>
             <LessonPath

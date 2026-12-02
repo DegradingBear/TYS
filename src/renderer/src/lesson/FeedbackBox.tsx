@@ -3,9 +3,11 @@ import { useState } from 'react'
 /** Optional feedback after finishing a lesson; the next lessons in the goal take it into account. */
 export function FeedbackBox({
   lessonId,
+  lessonTitle,
   onDone
 }: {
   lessonId: string
+  lessonTitle: string
   onDone: () => void
 }): React.JSX.Element {
   const [text, setText] = useState('')
@@ -34,7 +36,7 @@ export function FeedbackBox({
       }}
     >
       <label htmlFor="lesson-feedback" className="feedback__label">
-        How was this lesson?
+        How was “{lessonTitle}”?
       </label>
       <textarea
         id="lesson-feedback"

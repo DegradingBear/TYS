@@ -6,7 +6,6 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { TopBar } from '../components/TopBar'
 import { useLoad } from '../lib/useLoad'
 import { useNav } from '../nav'
-import { FeedbackBox } from './FeedbackBox'
 import { LessonWriting } from './LessonWriting'
 import { useStudyTimer } from './useStudyTimer'
 
@@ -63,7 +62,6 @@ export function LessonPage({ lessonId }: { lessonId: string }): React.JSX.Elemen
   const completed = l?.progress === 'completed'
   const position = index >= 0 ? `Lesson ${index + 1} of ${lessons.length}` : null
 
-  const [askFeedback, setAskFeedback] = useState(false)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const toggleComplete = async (): Promise<void> => {
@@ -73,8 +71,9 @@ export function LessonPage({ lessonId }: { lessonId: string }): React.JSX.Elemen
       await window.api.lessons.setProgress(lessonId, completed ? 'in_progress' : 'completed')
       // Write the next lesson in the background so it's ready when the learner gets there.
       if (!completed && next && next.status === 'planned') void window.api.lessons.write(next.id)
-      setAskFeedback(!completed)
-      lesson.reload()
+      // Back to the path to see the progress; it asks for feedback on this lesson there.
+      if (!completed) navigate({ page: 'goal', goalId: l.goalId, feedbackFor: lessonId })
+      else lesson.reload()
     } catch (e) {
       setActionError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -155,9 +154,6 @@ export function LessonPage({ lessonId }: { lessonId: string }): React.JSX.Elemen
                 </button>
               </footer>
               {actionError ? <p className="form__error">{actionError}</p> : null}
-              {askFeedback ? (
-                <FeedbackBox lessonId={lessonId} onDone={() => setAskFeedback(false)} />
-              ) : null}
             </article>
           ) : l ? (
             <LessonWriting key={lessonId} lesson={l} position={position} onWritten={written} />

@@ -165,7 +165,11 @@ function App(): React.JSX.Element {
           ) : route.page === 'plan' ? (
             <PlanPage key={route.goalId} goalId={route.goalId} />
           ) : route.page === 'goal' ? (
-            <LessonPathPage key={route.goalId} goalId={route.goalId} />
+            <LessonPathPage
+              key={route.goalId}
+              goalId={route.goalId}
+              feedbackFor={route.feedbackFor}
+            />
           ) : route.page === 'goal-manage' ? (
             <GoalPage key={route.goalId} goalId={route.goalId} />
           ) : (

@@ -39,6 +39,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Feedback on a lesson just completed, between the progress and the path. */
+.path-feedback .feedback {
+  margin: 0 0 28px;
+}
+
 /* The path: a vertical line through numbered nodes. */
 .path {
   list-style: none;

@@ -4,7 +4,12 @@ export type Route =
   | { page: 'home' }
   | { page: 'new-goal' }
   /** The goal's lessons as a path, with progress and stats. */
-  | { page: 'goal'; goalId: string }
+  | {
+      page: 'goal'
+      goalId: string
+      /** A lesson just marked complete: the path asks for feedback on it. */
+      feedbackFor?: string
+    }
   /** Edit the goal, its status and materials. */
   | { page: 'goal-manage'; goalId: string }
   | { page: 'plan'; goalId: string }
