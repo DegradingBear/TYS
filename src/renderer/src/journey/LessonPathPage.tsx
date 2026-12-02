@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GoalDetail, LessonSummary } from '../../../shared/data'
+import { openWidget, plannerOwesReply } from '../../../shared/plan'
 import { isTestText, TEST_KEYWORD } from '../../../shared/testMode'
 import { InlineEdit } from '../components/InlineEdit'
 import { TopBar } from '../components/TopBar'
@@ -83,6 +84,7 @@ function PathView({
   const stats = goalStats(goal)
   const lessons = [...goal.lessons].sort((a, b) => a.position - b.position)
   const [renaming, setRenaming] = useState(false)
+  const editOpen = useEditChatOpen(goal.id)
   // Descriptions made from the first prompt often just repeat the title.
   const description = goal.description.replaceAll(TEST_KEYWORD, '').trim()
   const showDescription =
@@ -94,7 +96,7 @@ function PathView({
       : [])
   ]
   return (
-    <div className={`path-layout${lessons.length ? '' : ' path-layout--solo'}`}>
+    <div className={`path-layout${lessons.length && editOpen.open ? '' : ' path-layout--solo'}`}>
       <section className="path-main" aria-label="Lessons">
         <header className="path-head">
           {renaming ? (
@@ -150,19 +152,52 @@ function PathView({
               onChanged={handlers.onChanged}
             />
             {stats.next === null ? <Finished /> : null}
+            {!editOpen.open ? (
+              <button
+                type="button"
+                className="btn btn--small btn--ghost path-change"
+                onClick={() => editOpen.set(true)}
+                title="Add, skip or change lessons"
+              >
+                Change this plan
+              </button>
+            ) : null}
           </>
         ) : (
           <NoLessons goal={goal} />
         )}
       </section>
       {/* Without lessons there's nothing to change yet: planning happens in the plan chat. */}
-      {lessons.length ? (
+      {lessons.length && editOpen.open ? (
         <aside className="path-side" aria-label="Change this plan">
-          <GoalEditChat goalId={goal.id} onChanged={handlers.onChanged} />
+          <GoalEditChat
+            goalId={goal.id}
+            onChanged={handlers.onChanged}
+            onClose={() => editOpen.set(false)}
+          />
         </aside>
       ) : null}
     </div>
   )
+}
+
+/**
+ * Whether the "Change this plan" chat is open. It starts closed, unless the planner is
+ * in the middle of an edit, waiting for the learner to pick an option, or needs a retry.
+ */
+function useEditChatOpen(goalId: string): { open: boolean; set: (open: boolean) => void } {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    let current = true
+    void window.api.plan.get(goalId).then((s) => {
+      if (!current || !s || s.planStatus !== 'accepted') return
+      if (s.busy || plannerOwesReply(s) || openWidget(s.items)) setOpen(true)
+    })
+    return () => {
+      current = false
+    }
+  }, [goalId])
+  return { open, set: setOpen }
 }
 
 /** One line of numbers plus a thin bar: the whole progress summary. */
@@ -296,8 +331,8 @@ function CheckMark(): React.JSX.Element {
 function Finished(): React.JSX.Element {
   return (
     <div className="path-finished">
-      <strong>Every lesson done.</strong> Ask for more lessons on the right, or mark the goal
-      completed from the ⋯ menu.
+      <strong>Every lesson done.</strong> Ask for more lessons with Change this plan, or mark the
+      goal completed from the ⋯ menu.
     </div>
   )
 }

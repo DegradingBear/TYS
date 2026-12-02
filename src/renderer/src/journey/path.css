@@ -209,6 +209,10 @@
   color: var(--color-fg);
 }
 
+.path-change {
+  margin: 20px 0 0 30px;
+}
+
 /* Sidebar: the "change this plan" chat, filling the window height. */
 .path-side {
   position: sticky;

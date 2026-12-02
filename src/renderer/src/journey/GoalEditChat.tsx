@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { openWidget, plannerOwesReply, type PlanItem, type PlanState } from '../../../shared/plan'
-import { SendIcon, StopIcon } from '../chat/icons'
+import { CloseIcon, SendIcon, StopIcon } from '../chat/icons'
+import { IconButton } from '../components/IconButton'
 import { Markdown } from '../markdown/Markdown'
 import { useNav } from '../nav'
 import { ChoiceWidget } from '../plan/widgets'
@@ -20,10 +21,12 @@ const CHANGE_DEBOUNCE_MS = 250
  */
 export function GoalEditChat({
   goalId,
-  onChanged
+  onChanged,
+  onClose
 }: {
   goalId: string
   onChanged?: () => void
+  onClose: () => void
 }): React.JSX.Element | null {
   const { navigate } = useNav()
   const [state, setState] = useState<PlanState | null>(null)
@@ -101,12 +104,20 @@ export function GoalEditChat({
   }
 
   const openPlan = (): void => navigate({ page: 'plan', goalId })
+  const header = (
+    <header className="goal-edit__head">
+      <h3 className="goal-edit__title">Change this plan</h3>
+      <IconButton label="Close" small onClick={onClose}>
+        <CloseIcon />
+      </IconButton>
+    </header>
+  )
 
   // While a plan is still being drafted, edits belong in the full plan chat.
   if (state.planStatus === 'planning') {
     return (
       <section className="goal-edit" aria-label="Change this plan">
-        <h3 className="goal-edit__title">Change this plan</h3>
+        {header}
         <p className="muted goal-edit__note">
           The plan isn&apos;t finished yet.{' '}
           <button type="button" className="link" onClick={openPlan}>
@@ -135,7 +146,7 @@ export function GoalEditChat({
 
   return (
     <section className="goal-edit" aria-label="Change this plan">
-      <h3 className="goal-edit__title">Change this plan</h3>
+      {header}
       <div className="goal-edit__scroll" ref={scroller}>
         {hidden ? (
           <button type="button" className="link goal-edit__more" onClick={() => setExpanded(true)}>
@@ -193,6 +204,7 @@ export function GoalEditChat({
           className="chat__input"
           rows={2}
           value={draft}
+          autoFocus
           disabled={disabled}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {

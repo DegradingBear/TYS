@@ -28,7 +28,8 @@ npm run build:mac  # package (also build:win / build:linux)
    bottom, earlier finished ones folded away, the next one highlighted, with one line of
    progress (lessons done, time studied, estimated time left). Goal actions (materials, plan
    chat, rename, complete, archive, delete) live in the ⋯ menu by the title; lessons have
-   their own ⋯ menus. A **Change this plan** chat fills the sidebar and runs the planner in
+   their own ⋯ menus. A **Change this plan** button under the path opens a sidebar chat (it starts
+   closed, and opens by itself while an edit is running or waiting) that runs the planner in
    edit mode
    (`prompts/planner/edit.md`): it can retitle the goal and add, edit, move or remove lessons,
    with the rules (e.g. started lessons are never removed) enforced in code.
