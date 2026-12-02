@@ -1,0 +1,328 @@
+/* Lesson path viewer (LessonPathPage). */
+.path-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 40px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 32px 32px 96px;
+  --done: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  .path-layout {
+    --done: #3fb950;
+  }
+}
+
+.path-head h1 {
+  font-size: 28px;
+}
+.path-head__desc {
+  margin: 10px 0 0;
+  color: var(--color-muted);
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+/* Progress bar: sticks to the top while scrolling the path. */
+.path-progress {
+  position: sticky;
+  top: 0;
+  /* Above the path's step nodes (z-index 1) as they scroll underneath. */
+  z-index: 3;
+  margin: 24px 0 8px;
+  padding: 14px 0 12px;
+  background: var(--color-bg);
+  box-shadow: 0 6px 8px -8px rgb(0 0 0 / 0.25);
+}
+.path-progress__label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.path-progress__pct {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.path-progress__track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--color-surface-2);
+  overflow: hidden;
+}
+.path-progress__fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--done),
+    color-mix(in srgb, var(--done) 70%, var(--color-accent))
+  );
+  animation: path-grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-origin: left;
+}
+@keyframes path-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* The path: a vertical line through numbered nodes. */
+.path {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  position: relative;
+}
+.path-step {
+  position: relative;
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 6px 0;
+}
+/* Connector to the next step: green once this step is done. */
+.path-step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 17px;
+  top: 40px;
+  bottom: -6px;
+  width: 2px;
+  background: var(--color-border);
+}
+.path-step.is-done:not(:last-child)::before {
+  background: var(--done);
+  opacity: 0.55;
+}
+.path-step__node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid var(--color-border);
+  background: var(--color-bg);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.path-step.is-done .path-step__node {
+  border-color: var(--done);
+  background: var(--done);
+  color: #fff;
+  animation: path-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  animation-delay: calc(var(--i) * 45ms);
+}
+.path-check {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: path-draw 0.35s ease-out forwards;
+  animation-delay: calc(var(--i) * 45ms + 0.2s);
+}
+@keyframes path-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes path-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.path-step.is-next .path-step__node {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+.path-step__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 12px;
+  margin: 0 -12px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.path-step__body:hover:not(:disabled) {
+  background: var(--color-surface);
+}
+.path-step__body:disabled {
+  cursor: default;
+}
+.path-step__title {
+  position: relative;
+  align-self: flex-start;
+  font-size: 15px;
+  font-weight: 500;
+}
+.path-step__objective {
+  font-size: 13px;
+  color: var(--color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.path-step__tag {
+  align-self: flex-start;
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--color-surface-2);
+  color: var(--color-muted);
+}
+/* Finished lessons: greyed out, with a line drawn through the title. */
+.path-step.is-done .path-step__title {
+  color: var(--color-muted);
+}
+.path-step.is-done .path-step__title::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 55%;
+  height: 1.5px;
+  background: currentColor;
+  transform-origin: left;
+  animation: path-strike 0.4s ease-out both;
+  animation-delay: calc(var(--i) * 45ms + 0.3s);
+}
+@keyframes path-strike {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* The next lesson: a card. */
+.path-next {
+  flex: 1;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--color-accent) 6%, var(--color-surface));
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.08);
+}
+.path-next__eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-accent);
+}
+.path-next__title {
+  margin: 6px 0 4px;
+  font-size: 19px;
+}
+.path-next__objective {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--color-muted);
+  line-height: 1.5;
+}
+.path-next__pending {
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.path-finished {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--done) 12%, transparent);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Stats sidebar */
+.path-stats {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+}
+.path-ring {
+  --pct: 0;
+  width: 132px;
+  height: 132px;
+  margin: 4px auto 18px;
+  border-radius: 50%;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  background:
+    radial-gradient(closest-side, var(--color-surface) 78%, transparent 79%),
+    conic-gradient(var(--done) calc(var(--pct) * 1%), var(--color-surface-2) 0);
+}
+.path-ring__value {
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.path-ring__label {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.path-stats__list {
+  margin: 0;
+}
+.path-stats__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  font-size: 13px;
+  border-top: 1px solid var(--color-border);
+}
+.path-stats__row dt {
+  color: var(--color-muted);
+}
+.path-stats__row dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.path-stats__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .path-progress__fill,
+  .path-step.is-done .path-step__node,
+  .path-check,
+  .path-step.is-done .path-step__title::after {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .path-layout {
+    grid-template-columns: 1fr;
+    padding: 24px 16px 80px;
+  }
+  .path-stats {
+    position: static;
+    order: -1;
+  }
+}

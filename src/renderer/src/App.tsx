@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { GoalPage } from './goals/GoalPage'
 import { HomePage } from './goals/HomePage'
+import { LessonPathPage } from './journey/LessonPathPage'
 import { NewGoalPage } from './goals/NewGoalPage'
 import { PlanPage } from './plan/PlanPage'
 import { LessonPage } from './lesson/LessonPage'
@@ -21,6 +22,8 @@ function App(): React.JSX.Element {
         ) : route.page === 'plan' ? (
           <PlanPage key={route.goalId} goalId={route.goalId} />
         ) : route.page === 'goal' ? (
+          <LessonPathPage key={route.goalId} goalId={route.goalId} />
+        ) : route.page === 'goal-manage' ? (
           <GoalPage key={route.goalId} goalId={route.goalId} />
         ) : (
           <LessonPage key={route.lessonId} lessonId={route.lessonId} />

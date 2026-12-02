@@ -24,7 +24,11 @@ npm run build:mac  # package (also build:win / build:linux)
    lesson is a brief for the lesson writer (goal, prerequisites, topics, objectives, relevant
    materials, sources). The learner can ask for changes, then **Accept plan**, which creates
    the lessons as "planned".
-3. **Lessons** (`src/renderer/src/lesson/`): the rendered lesson with a collapsible tutor
+3. **Lesson path** (`src/renderer/src/journey/`): opening a goal shows its lessons top to
+   bottom, finished ones ticked off, the next one highlighted and scrolled into view, with a
+   progress bar and study statistics (time studied, average per lesson, estimated time left).
+   **Manage goal** edits the goal, its status and materials.
+4. **Lessons** (`src/renderer/src/lesson/`): the rendered lesson with a collapsible tutor
    chat (⌘J). Finishing a lesson offers an optional feedback box: feedback is kept for the
    next lessons' writer, and a short model call decides whether anything belongs in the
    app-wide "About you" profile (kept deliberately short).
@@ -44,6 +48,8 @@ with either provider, chosen once for the whole app in **Settings** (gear icon o
 Attached materials are never put in a prompt by default. The tutor and planner get
 `list_materials` / `search_materials` / `read_material` tools for the current goal only and
 decide when to use them, so goals with lots of material stay cheap.
+
+See [AGENTS.md](AGENTS.md) for the rules every change should follow.
 
 ## Prompts
 
