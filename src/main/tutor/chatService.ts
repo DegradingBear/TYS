@@ -116,27 +116,39 @@ async function replyToChat(
         ? chat.claudeSessionId
         : undefined
 
-    const result = await runAgent({
-      provider,
-      task: 'tutor',
-      system: buildTutorSystemPrompt(lesson.id),
-      history,
-      tools: materialsAgentTools(db, lesson.goalId),
-      web: false,
-      // Tutor chat doesn't need deep reasoning on every turn; medium keeps replies quick.
-      effort: 'medium',
-      maxSteps: 12,
-      signal,
-      onText: (text) => {
-        reply += text
-        emit({ requestId, type: 'delta', text })
-      },
-      onStepReset: (discarded) => {
-        reply = reply.slice(0, reply.length - discarded.length)
-        emit({ requestId, type: 'reset', length: discarded.length })
-      },
-      claudeSession: { resumeId, persist: true }
-    })
+    const ask = (resume: string | undefined): ReturnType<typeof runAgent> =>
+      runAgent({
+        provider,
+        task: 'tutor',
+        system: buildTutorSystemPrompt(lesson.id),
+        history,
+        tools: materialsAgentTools(db, lesson.goalId),
+        web: false,
+        // Tutor chat doesn't need deep reasoning on every turn; medium keeps replies quick.
+        effort: 'medium',
+        maxSteps: 12,
+        signal,
+        onText: (text) => {
+          reply += text
+          emit({ requestId, type: 'delta', text })
+        },
+        onStepReset: (discarded) => {
+          reply = reply.slice(0, reply.length - discarded.length)
+          emit({ requestId, type: 'reset', length: discarded.length })
+        },
+        claudeSession: { resumeId: resume, persist: true }
+      })
+    let result: Awaited<ReturnType<typeof runAgent>>
+    try {
+      result = await ask(resumeId)
+    } catch (err) {
+      // A saved Claude Code session can go missing (its store was cleared, or the app's data
+      // folder moved). If resuming failed before any reply, start a fresh session from the
+      // full transcript instead of failing on every retry.
+      if (!resumeId || signal.aborted || reply) throw err
+      console.warn('[chat] resume failed, starting a fresh session:', err)
+      result = await ask(undefined)
+    }
     if (result.truncated) {
       reply += TRUNCATED_NOTE
       emit({ requestId, type: 'delta', text: TRUNCATED_NOTE })
