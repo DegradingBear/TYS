@@ -12,6 +12,23 @@ npm run lint
 npm run build:mac  # package (also build:win / build:linux)
 ```
 
+## Lesson page and tutor chat
+
+The lesson viewer (`src/renderer/src/lesson/`) shows the rendered lesson with a collapsible
+tutor chat on the right (toggle with ⌘J / Ctrl+J). The tutor gets the whole lesson as context.
+
+Two providers, switchable in the chat header (main process, `src/main/tutor/`):
+
+- **Claude API**: Claude Opus 5.5 via `@anthropic-ai/sdk`, streamed. The lesson sits in a
+  cached system prompt. Server-side refusal fallback is enabled (`fallbacks: "default"`).
+  The API key is set in the chat settings and stored encrypted with `safeStorage`;
+  without one, `ANTHROPIC_API_KEY` is used.
+- **Claude Code (local)**: runs the user's installed `claude` through
+  `@anthropic-ai/claude-agent-sdk`, using its login. Tools and the user's Claude Code
+  settings are disabled; sessions are resumed between turns.
+
+Conversations are kept in memory for now.
+
 ## Markdown renderer (`src/renderer/src/markdown/`)
 
 `<Markdown content={text} />` renders model output with:
