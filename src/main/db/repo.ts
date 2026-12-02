@@ -34,8 +34,10 @@ type Conn = Db | Parameters<Parameters<Db['transaction']>[0]>[0]
 
 // ---------- goals ----------
 
+// Every goal column except the (possibly large) draft plan.
+const { planDraft: _planDraft, ...goalColumns } = getTableColumns(goals)
 const goalSummaryColumns = {
-  ...getTableColumns(goals),
+  ...goalColumns,
   lessonCount: sql<number>`count(${lessons.id})`,
   completedLessonCount: sql<number>`coalesce(sum(case when ${lessons.progress} = 'completed' then 1 else 0 end), 0)`,
   lastOpenedAt: sql<number | null>`max(${lessons.lastOpenedAt})`
@@ -209,17 +211,6 @@ export function removeMaterial(db: Db, materialId: string): string | null {
     .returning({ filePath: goalMaterials.filePath })
     .get()
   return row?.filePath ?? null
-}
-
-/** Full text of every material in a goal, for AI context. */
-export function getMaterialTexts(db: Db, goalId: string): { name: string; text: string }[] {
-  return db
-    .select({ name: goalMaterials.name, text: goalMaterials.textContent })
-    .from(goalMaterials)
-    .where(eq(goalMaterials.goalId, goalId))
-    .orderBy(asc(goalMaterials.position))
-    .all()
-    .flatMap((m) => (m.text ? [{ name: m.name, text: m.text }] : []))
 }
 
 // ---------- lessons ----------

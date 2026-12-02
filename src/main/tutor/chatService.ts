@@ -1,11 +1,11 @@
 import { ipcMain, type WebContents } from 'electron'
 import { API_MODEL, type ChatEvent, type ChatRequest, type ChatSendResult } from '../../shared/chat'
+import { runAgent } from '../agent/runAgent'
 import { getDb } from '../db'
 import * as repo from '../db/repo'
-import { findClaudeExecutable, getApiKey, getSettingsView } from '../settings'
-import { streamFromApi } from './apiProvider'
-import { streamFromClaudeCode } from './claudeCodeProvider'
-import { buildTutorSystemPrompt } from './prompt'
+import { materialsAgentTools, materialsNote } from '../materials/agentTools'
+import { renderPrompt } from '../prompts'
+import { getSettingsView } from '../settings'
 
 const MAX_MESSAGE_CHARS = 100_000
 const active = new Map<string, AbortController>()
@@ -44,6 +44,25 @@ export function registerChatIpc(): void {
   })
 }
 
+/** The tutor's system prompt (prompts/tutor/system.md). Stable across turns for caching. */
+export function buildTutorSystemPrompt(lessonId: string): string {
+  const db = getDb()
+  const lesson = repo.getLesson(db, lessonId)!
+  const goal = repo.getGoal(db, lesson.goalId)!
+  const profile = repo.getLearnerProfile(db).trim()
+  return renderPrompt('tutor/system.md', {
+    learner_profile: profile ? `<learner_profile>\n${profile}\n</learner_profile>` : '',
+    goal_title: goal.title,
+    goal_description: goal.description,
+    outline: goal.lessons
+      .map((l, i) => `${l.id === lesson.id ? '→' : ' '} ${i + 1}. ${l.title}`)
+      .join('\n'),
+    lesson_title: lesson.title,
+    lesson_markdown: lesson.contentMarkdown ?? '',
+    materials_note: materialsNote(goal.materials.length)
+  })
+}
+
 async function run(
   sender: WebContents,
   requestId: string,
@@ -55,68 +74,55 @@ async function run(
   }
   const db = getDb()
   let reply = ''
+  const { provider } = await getSettingsView()
 
   try {
     const chat = repo.getChat(db, chatId)!
     const lesson = repo.getLesson(db, chat.lessonId)!
-    const goal = repo.getGoal(db, lesson.goalId)!
     const history = repo
       .getChatMessages(db, chatId)
       .filter((m) => m.content.trim())
       .map(({ role, content }) => ({ role, content }))
-    if (history[history.length - 1]?.role !== 'user') {
-      throw new Error('Nothing to reply to.')
-    }
+    if (history[history.length - 1]?.role !== 'user') throw new Error('Nothing to reply to.')
 
-    const system = buildTutorSystemPrompt({
-      goal: { title: goal.title, description: goal.description },
-      outline: goal.lessons.map((l) => ({ title: l.title, current: l.id === lesson.id })),
-      lesson: { title: lesson.title, markdown: lesson.contentMarkdown ?? '' },
-      learnerProfile: repo.getLearnerProfile(db),
-      materials: repo.getMaterialTexts(db, goal.id)
-    })
-    const call = {
-      system,
+    // Resume the Claude Code session only if it has seen every message except the new one.
+    const resumeId =
+      chat.claudeSessionId && chat.claudeSessionMessages === history.length - 1
+        ? chat.claudeSessionId
+        : undefined
+
+    const result = await runAgent({
+      provider,
+      system: buildTutorSystemPrompt(lesson.id),
       history,
+      tools: materialsAgentTools(db, lesson.goalId),
+      web: false,
+      // Tutor chat doesn't need deep reasoning on every turn; medium keeps replies quick.
+      effort: 'medium',
+      maxSteps: 12,
       signal: controller.signal,
-      onText: (text: string) => {
+      onText: (text) => {
         reply += text
         emit({ requestId, type: 'delta', text })
-      }
-    }
-
-    const { provider } = await getSettingsView()
+      },
+      claudeSession: { resumeId, persist: true }
+    })
+    repo.appendMessage(db, chatId, {
+      role: 'assistant',
+      content: reply,
+      provider,
+      model: provider === 'api' ? API_MODEL : undefined
+    })
     if (provider === 'claude-code') {
-      // Resume the session only if it has seen every message except the new one.
-      const resumable =
-        chat.claudeSessionId && chat.claudeSessionMessages === history.length - 1
-          ? chat.claudeSessionId
-          : undefined
-      const { sessionId } = await streamFromClaudeCode({
-        ...call,
-        sessionId: resumable,
-        claudePath: await findClaudeExecutable()
-      })
-      repo.appendMessage(db, chatId, { role: 'assistant', content: reply, provider })
-      repo.setChatClaudeSession(db, chatId, sessionId ?? null, history.length + 1)
-    } else {
-      await streamFromApi({ ...call, apiKey: getApiKey() })
-      repo.appendMessage(db, chatId, {
-        role: 'assistant',
-        content: reply,
-        provider,
-        model: API_MODEL
-      })
+      repo.setChatClaudeSession(db, chatId, result.sessionId ?? null, history.length + 1)
     }
     emit({ requestId, type: 'done' })
   } catch (err) {
     if (controller.signal.aborted) {
       // Keep whatever arrived before the stop. A Claude Code session cut off mid-reply
       // can't be trusted to match what we stored, so start a fresh one next time.
-      if (reply.trim()) {
-        const { provider } = await getSettingsView()
+      if (reply.trim())
         repo.appendMessage(db, chatId, { role: 'assistant', content: reply, provider })
-      }
       repo.setChatClaudeSession(db, chatId, null, 0)
       emit({ requestId, type: 'done' })
       return

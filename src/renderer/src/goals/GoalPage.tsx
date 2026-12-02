@@ -51,7 +51,29 @@ export function GoalPage({ goalId }: { goalId: string }): React.JSX.Element {
                 </div>
                 {g.description ? <p className="goal-head__desc">{g.description}</p> : null}
                 <GoalStats goal={g} />
+                {g.planStatus === 'planning' ? (
+                  <div className="plan-banner">
+                    <span>Your lesson plan isn&apos;t finished yet.</span>
+                    <button
+                      type="button"
+                      className="btn btn--primary btn--small"
+                      onClick={() => navigate({ page: 'plan', goalId })}
+                    >
+                      Continue planning
+                    </button>
+                  </div>
+                ) : null}
                 <div className="goal-head__actions">
+                  <button
+                    type="button"
+                    className="btn btn--small"
+                    onClick={async () => {
+                      await window.api.plan.open(goalId)
+                      navigate({ page: 'plan', goalId })
+                    }}
+                  >
+                    {g.planStatus === 'none' ? 'Plan lessons' : 'Lesson plan'}
+                  </button>
                   <button type="button" className="btn btn--small" onClick={() => setEditing(true)}>
                     Edit
                   </button>
@@ -198,7 +220,7 @@ function LessonList({
         </ol>
       ) : (
         <p className="muted empty--small">
-          No lessons yet. Planning lessons from this goal is the next feature to be built.
+          No lessons yet. Use <strong>Plan lessons</strong> above to build a plan for this goal.
         </p>
       )}
     </section>

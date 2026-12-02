@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { GoalPage } from './goals/GoalPage'
 import { HomePage } from './goals/HomePage'
+import { NewGoalPage } from './goals/NewGoalPage'
+import { PlanPage } from './plan/PlanPage'
 import { LessonPage } from './lesson/LessonPage'
 import { NavContext, type Route } from './nav'
 import { AppSettingsProvider } from './settings/AppSettingsProvider'
@@ -14,6 +16,10 @@ function App(): React.JSX.Element {
       <NavContext.Provider value={nav}>
         {route.page === 'home' ? (
           <HomePage />
+        ) : route.page === 'new-goal' ? (
+          <NewGoalPage />
+        ) : route.page === 'plan' ? (
+          <PlanPage key={route.goalId} goalId={route.goalId} />
         ) : route.page === 'goal' ? (
           <GoalPage key={route.goalId} goalId={route.goalId} />
         ) : (

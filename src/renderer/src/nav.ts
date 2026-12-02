@@ -1,7 +1,11 @@
 import { createContext, useContext } from 'react'
 
 export type Route =
-  { page: 'home' } | { page: 'goal'; goalId: string } | { page: 'lesson'; lessonId: string }
+  | { page: 'home' }
+  | { page: 'new-goal' }
+  | { page: 'goal'; goalId: string }
+  | { page: 'plan'; goalId: string }
+  | { page: 'lesson'; lessonId: string }
 
 export interface Nav {
   route: Route

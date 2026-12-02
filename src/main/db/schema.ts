@@ -14,7 +14,7 @@
  */
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- Drizzle column builders carry inferred types */
 import { sql } from 'drizzle-orm'
-import { check, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { check, index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 const id = () =>
   text('id')
@@ -35,6 +35,8 @@ export const MATERIAL_KINDS = ['text', 'file'] as const
 export const LESSON_STATUSES = ['planned', 'ready'] as const
 export const LESSON_PROGRESS = ['not_started', 'in_progress', 'completed'] as const
 export const MESSAGE_ROLES = ['user', 'assistant'] as const
+export const PLAN_STATUSES = ['none', 'planning', 'accepted'] as const
+export const PLAN_MESSAGE_KINDS = ['text', 'activity', 'spectrum', 'choice', 'plan'] as const
 
 const inList = (column: string, values: readonly string[]) =>
   sql.raw(`${column} IN (${values.map((v) => `'${v}'`).join(', ')})`)
@@ -51,6 +53,14 @@ export const goals = sqliteTable(
     /** The goal in the learner's own words. */
     description: text('description').notNull().default(''),
     status: text('status', { enum: GOAL_STATUSES }).notNull().default('active'),
+    /**
+     * Lesson planning: 'none' (no planning chat), 'planning' (chat in progress) or
+     * 'accepted' (a plan was accepted into lessons). Checked in code: SQLite can't add a
+     * CHECK constraint to an existing table without rebuilding it.
+     */
+    planStatus: text('plan_status', { enum: PLAN_STATUSES }).notNull().default('none'),
+    /** The planner's latest proposed plan (JSON array of LessonSpec), until accepted. */
+    planDraft: text('plan_draft'),
     createdAt: createdAt(),
     updatedAt: updatedAt()
   },
@@ -115,6 +125,8 @@ export const lessons = sqliteTable(
     /** Which model/provider wrote the content, e.g. "claude-opus-5-5 (api)". */
     generatedWith: text('generated_with'),
     generatedAt: integer('generated_at'),
+    /** The planner's brief for this lesson (JSON LessonSpec): goal, prerequisites, topics… */
+    spec: text('spec'),
     // progress
     progress: text('progress', { enum: LESSON_PROGRESS }).notNull().default('not_started'),
     lastOpenedAt: integer('last_opened_at'),
@@ -192,8 +204,90 @@ export const learnerProfile = sqliteTable(
   () => [check('learner_profile_singleton_check', sql`id = 1`)]
 )
 
+/**
+ * The lesson-planning conversation for a goal. Besides text, the planner posts activity
+ * lines ("Searching: …"), clickable widgets (spectrum, choice) and plan proposals;
+ * `data` holds their JSON payload.
+ */
+export const planMessages = sqliteTable(
+  'plan_messages',
+  {
+    id: id(),
+    goalId: text('goal_id')
+      .notNull()
+      .references(() => goals.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    role: text('role', { enum: MESSAGE_ROLES }).notNull(),
+    kind: text('kind', { enum: PLAN_MESSAGE_KINDS }).notNull().default('text'),
+    content: text('content').notNull().default(''),
+    data: text('data'),
+    createdAt: createdAt()
+  },
+  (t) => [
+    check('plan_messages_role_check', inList('role', MESSAGE_ROLES)),
+    check('plan_messages_kind_check', inList('kind', PLAN_MESSAGE_KINDS)),
+    index('plan_messages_goal_seq_idx').on(t.goalId, t.seq)
+  ]
+)
+
+/**
+ * A concept or skill in a goal's concept map, built by the planner working backwards
+ * from the goal. `isTarget`: needed directly for the goal. `known`: the learner already
+ * understands it, so it isn't taught.
+ */
+export const concepts = sqliteTable(
+  'concepts',
+  {
+    id: id(),
+    goalId: text('goal_id')
+      .notNull()
+      .references(() => goals.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    /** Why it's needed (for its dependants, or for the goal). */
+    why: text('why').notNull().default(''),
+    isTarget: integer('is_target', { mode: 'boolean' }).notNull().default(false),
+    known: integer('known', { mode: 'boolean' }).notNull().default(false),
+    createdAt: createdAt()
+  },
+  (t) => [index('concepts_goal_idx').on(t.goalId)]
+)
+
+/** "conceptId needs prereqId": an edge in the concept map. */
+export const conceptPrereqs = sqliteTable(
+  'concept_prereqs',
+  {
+    conceptId: text('concept_id')
+      .notNull()
+      .references(() => concepts.id, { onDelete: 'cascade' }),
+    prereqId: text('prereq_id')
+      .notNull()
+      .references(() => concepts.id, { onDelete: 'cascade' })
+  },
+  (t) => [
+    primaryKey({ columns: [t.conceptId, t.prereqId] }),
+    check('concept_prereqs_no_self_check', sql`concept_id <> prereq_id`),
+    index('concept_prereqs_prereq_idx').on(t.prereqId)
+  ]
+)
+
+/** Optional feedback a learner leaves when finishing a lesson; given to later lesson writers. */
+export const lessonFeedback = sqliteTable(
+  'lesson_feedback',
+  {
+    id: id(),
+    lessonId: text('lesson_id')
+      .notNull()
+      .references(() => lessons.id, { onDelete: 'cascade' }),
+    content: text('content').notNull(),
+    createdAt: createdAt()
+  },
+  (t) => [index('lesson_feedback_lesson_idx').on(t.lessonId)]
+)
+
 export type Goal = typeof goals.$inferSelect
 export type GoalMaterial = typeof goalMaterials.$inferSelect
 export type Lesson = typeof lessons.$inferSelect
 export type Chat = typeof chats.$inferSelect
 export type ChatMessage = typeof chatMessages.$inferSelect
+export type PlanMessage = typeof planMessages.$inferSelect
+export type Concept = typeof concepts.$inferSelect

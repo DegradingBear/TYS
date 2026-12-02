@@ -9,6 +9,8 @@ export interface GoalSummary {
   title: string
   description: string
   status: GoalStatus
+  /** Lesson planning: none yet, chat in progress, or a plan was accepted. */
+  planStatus: 'none' | 'planning' | 'accepted'
   createdAt: number
   updatedAt: number
   lessonCount: number

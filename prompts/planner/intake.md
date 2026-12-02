@@ -1,0 +1,1 @@
+Let's build your lesson plan. To get a start: **what do you know about this topic so far?** Mention any qualifications, courses or related subjects you've studied, and anything you've tried that felt hard.

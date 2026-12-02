@@ -1,4 +1,5 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
+import type { NewGoalFromPrompt, PlanEvent, PlanReply, PlanState } from '../shared/plan'
 import type {
   ChatEvent,
   ChatRequest,
@@ -34,7 +35,9 @@ const api = {
     create: (input: NewGoalInput) => invoke<string>('goals:create', input),
     update: (id: string, update: GoalUpdate) => invoke<void>('goals:update', id, update),
     delete: (id: string) => invoke<void>('goals:delete', id),
-    createSample: () => invoke<string>('goals:createSample')
+    createSample: () => invoke<string>('goals:createSample'),
+    /** Creates a goal from the new-goal prompt (and attaches files); returns its id. */
+    createFromPrompt: (input: NewGoalFromPrompt) => invoke<string>('goals:createFromPrompt', input)
   },
   materials: {
     addText: (goalId: string, name: string, text: string, description = '') =>
@@ -44,7 +47,29 @@ const api = {
     update: (id: string, update: MaterialUpdate) => invoke<void>('materials:update', id, update),
     remove: (id: string) => invoke<void>('materials:remove', id)
   },
+  files: {
+    /** Opens a file picker; returns the chosen files (not attached yet). */
+    pick: () =>
+      invoke<{ path: string; name: string; size: number; tooLarge: boolean }[]>('files:pick'),
+    /** Path of a file dropped onto the page. */
+    pathFor: (file: File): string => webUtils.getPathForFile(file)
+  },
+  plan: {
+    get: (goalId: string) => invoke<PlanState | null>('plan:get', goalId),
+    open: (goalId: string) => invoke<void>('plan:open', goalId),
+    send: (goalId: string, reply: PlanReply) => invoke<void>('plan:send', goalId, reply),
+    retry: (goalId: string) => invoke<void>('plan:retry', goalId),
+    cancel: (goalId: string) => invoke<void>('plan:cancel', goalId),
+    accept: (goalId: string) => invoke<number>('plan:accept', goalId),
+    onEvent: (cb: (ev: PlanEvent) => void): (() => void) => {
+      const listener = (_e: IpcRendererEvent, ev: PlanEvent): void => cb(ev)
+      ipcRenderer.on('plan:event', listener)
+      return () => ipcRenderer.removeListener('plan:event', listener)
+    }
+  },
   lessons: {
+    /** Optional feedback when finishing a lesson. */
+    feedback: (id: string, text: string) => invoke<void>('lessons:feedback', id, text),
     get: (id: string) => invoke<LessonDetail | null>('lessons:get', id),
     move: (id: string, position: number) => invoke<void>('lessons:move', id, position),
     delete: (id: string) => invoke<void>('lessons:delete', id),

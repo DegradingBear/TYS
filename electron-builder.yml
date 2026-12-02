@@ -10,11 +10,15 @@ files:
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
   - '!drizzle/**'
+  - '!prompts/**'
   - '!{drizzle.config.ts,vitest.config.mts}'
 extraResources:
   # SQL migrations, applied at startup (src/main/db/index.ts)
   - from: drizzle
     to: drizzle
+  # Prompt templates (src/main/prompts.ts)
+  - from: prompts
+    to: prompts
 asarUnpack:
   - resources/**
 win:

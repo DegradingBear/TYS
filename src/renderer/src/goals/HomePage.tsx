@@ -4,7 +4,6 @@ import { TopBar } from '../components/TopBar'
 import { plural, timeAgo } from '../lib/format'
 import { useLoad } from '../lib/useLoad'
 import { useNav } from '../nav'
-import { GoalDialog } from './GoalDialog'
 
 const TABS: { status: GoalStatus; label: string }[] = [
   { status: 'active', label: 'Active' },
@@ -17,7 +16,6 @@ export function HomePage(): React.JSX.Element {
   const { navigate } = useNav()
   const goals = useLoad(() => window.api.goals.list(), [])
   const [tab, setTab] = useState<GoalStatus>('active')
-  const [creating, setCreating] = useState(false)
 
   const all = goals.data ?? []
   const shown = all.filter((g) => g.status === tab)
@@ -39,7 +37,11 @@ export function HomePage(): React.JSX.Element {
                 Each goal is a set of lessons working toward one understanding.
               </p>
             </div>
-            <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => navigate({ page: 'new-goal' })}
+            >
               New goal
             </button>
           </div>
@@ -78,7 +80,7 @@ export function HomePage(): React.JSX.Element {
                 <button
                   type="button"
                   className="btn btn--primary"
-                  onClick={() => setCreating(true)}
+                  onClick={() => navigate({ page: 'new-goal' })}
                 >
                   Create a goal
                 </button>
@@ -102,21 +104,6 @@ export function HomePage(): React.JSX.Element {
           )}
         </div>
       </main>
-
-      {creating ? (
-        <GoalDialog
-          onClose={() => setCreating(false)}
-          onSubmit={async (v) => {
-            const id = await window.api.goals.create({
-              title: v.title,
-              description: v.description,
-              notes: v.notes.trim() ? v.notes : undefined
-            })
-            setCreating(false)
-            navigate({ page: 'goal', goalId: id })
-          }}
-        />
-      ) : null}
     </div>
   )
 }

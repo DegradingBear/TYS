@@ -12,23 +12,43 @@ npm run lint
 npm run build:mac  # package (also build:win / build:linux)
 ```
 
-## Lesson page and tutor chat
+## How it works
 
-The lesson viewer (`src/renderer/src/lesson/`) shows the rendered lesson with a collapsible
-tutor chat on the right (toggle with ⌘J / Ctrl+J). The tutor gets the whole lesson as context.
+1. **New goal**: the learner describes what they want to learn (rotating examples in the
+   box) and can attach files (PDFs, notes, past papers).
+2. **Lesson plan chat** (`src/main/planner/`): the planner asks about their background, then
+   shows a clickable left-to-right spectrum of starting points tailored to that answer. From
+   the chosen point it works **backwards** from the goal ("to understand X they need Y and
+   Z…"), researching on the web and in the attached materials as it goes. The growing
+   concept map is shown live. It then groups concepts into lessons and proposes a plan; each
+   lesson is a brief for the lesson writer (goal, prerequisites, topics, objectives, relevant
+   materials, sources). The learner can ask for changes, then **Accept plan**, which creates
+   the lessons as "planned".
+3. **Lessons** (`src/renderer/src/lesson/`): the rendered lesson with a collapsible tutor
+   chat (⌘J). Finishing a lesson offers an optional feedback box: feedback is kept for the
+   next lessons' writer, and a short model call decides whether anything belongs in the
+   app-wide "About you" profile (kept deliberately short).
 
-Two providers, chosen once for the whole app in **Settings** (gear icon or ⌘,), implemented in
-the main process (`src/main/tutor/`):
+The tutor, planner and feedback step share one agent runner (`src/main/agent/`) that works
+with either provider, chosen once for the whole app in **Settings** (gear icon or ⌘,):
 
-- **Claude API**: Claude Opus 5.5 via `@anthropic-ai/sdk`, streamed. The lesson sits in a
-  cached system prompt. Server-side refusal fallback is enabled (`fallbacks: "default"`).
-  The API key is set in Settings and stored encrypted with `safeStorage`;
-  without one, `ANTHROPIC_API_KEY` is used.
-- **Claude Code (local)**: runs the user's installed `claude` through
-  `@anthropic-ai/claude-agent-sdk`, using its login. Tools and the user's Claude Code
-  settings are disabled; sessions are resumed between turns.
+- **Claude API**: Claude Opus 5.5 via `@anthropic-ai/sdk`, a streaming tool loop. App tools
+  run locally; web search/fetch are Anthropic server tools. The system prompt is cached and
+  server-side refusal fallback is on (`fallbacks: "default"`). The API key is stored
+  encrypted with `safeStorage`; without one, `ANTHROPIC_API_KEY` is used.
+- **Claude Code (local)**: the user's installed `claude` through
+  `@anthropic-ai/claude-agent-sdk`, using its login. App tools are an in-process MCP server;
+  only those (plus WebSearch/WebFetch for the planner) are allowed: no shell or file access,
+  no user settings or CLAUDE.md.
 
-Conversations are saved per lesson (several per lesson), along with each lesson's progress.
+Attached materials are never put in a prompt by default. The tutor and planner get
+`list_materials` / `search_materials` / `read_material` tools for the current goal only and
+decide when to use them, so goals with lots of material stay cheap.
+
+## Prompts
+
+Every prompt lives in [`prompts/`](prompts/README.md) as markdown with `{{placeholders}}`,
+read fresh on each request, so they can be tuned without code changes.
 
 ## Database
 
@@ -37,7 +57,10 @@ Local SQLite (`better-sqlite3` + Drizzle ORM), stored as `tyss.db` in the app's 
 
 ```
 goals ─┬─ goal_materials     pasted text / attached files (PDFs etc.), each with a description
-       └─ lessons (ordered)  title, objective, content, status, progress, time spent
+       ├─ plan_messages      the lesson-plan chat (text, activity, spectrum/choice widgets, plans)
+       ├─ concepts ── concept_prereqs   the planner's concept map ("X needs Y")
+       └─ lessons (ordered)  title, spec (planner's brief), content, status, progress, time
+              ├─ lesson_feedback
               └─ chats ── chat_messages
 learner_profile              one app-wide "about me" document
 ```

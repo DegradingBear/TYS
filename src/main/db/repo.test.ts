@@ -22,10 +22,14 @@ describe('migrations', () => {
     expect(tables).toEqual([
       'chat_messages',
       'chats',
+      'concept_prereqs',
+      'concepts',
       'goal_materials',
       'goals',
       'learner_profile',
-      'lessons'
+      'lesson_feedback',
+      'lessons',
+      'plan_messages'
     ])
   })
 

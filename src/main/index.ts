@@ -4,6 +4,9 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerChatIpc } from './tutor/chatService'
 import { registerDataIpc } from './dataIpc'
+import { registerFeedbackIpc } from './feedback'
+import { registerPlannerIpc } from './planner/plannerService'
+import { setPromptsRoot } from './prompts'
 import { closeDb, getDb } from './db'
 import { getSettingsView, updateSettings } from './settings'
 
@@ -67,6 +70,11 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
+  // Prompt templates: the repo's prompts/ folder in development, bundled resources when packaged.
+  setPromptsRoot(
+    app.isPackaged ? join(process.resourcesPath, 'prompts') : join(__dirname, '..', '..', 'prompts')
+  )
+
   // Create/migrate the database before any window can ask for data.
   try {
     getDb()
@@ -83,6 +91,8 @@ app.whenReady().then(() => {
   ipcMain.handle('settings:update', (_e, update) => updateSettings(update))
   registerDataIpc()
   registerChatIpc()
+  registerPlannerIpc()
+  registerFeedbackIpc()
   createWindow()
 
   app.on('activate', function () {
