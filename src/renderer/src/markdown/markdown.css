@@ -1,0 +1,215 @@
+/* Markdown renderer styles. Colors come from tokens so the host app can theme them. */
+.md {
+  --md-fg: var(--color-fg, #1f2328);
+  --md-muted: var(--color-muted, #59636e);
+  --md-border: var(--color-border, #d1d9e0);
+  --md-surface: var(--color-surface-2, #f6f8fa);
+  --md-link: var(--color-accent, #0969da);
+  --md-info: #0969da;
+  --md-tip: #1a7f37;
+  --md-success: #1a7f37;
+  --md-warning: #9a6700;
+  --md-error: #cf222e;
+
+  color: var(--md-fg);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  /* Keep model-styled HTML (position: fixed, huge sizes…) clipped to the message box. */
+  contain: layout paint;
+  position: relative;
+}
+
+@media (prefers-color-scheme: dark) {
+  .md {
+    --md-info: #4493f8;
+    --md-tip: #3fb950;
+    --md-success: #3fb950;
+    --md-warning: #d29922;
+    --md-error: #f85149;
+  }
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md pre,
+.md .md-table-wrap,
+.md details,
+.md aside {
+  margin: 0 0 0.85em;
+}
+
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+  line-height: 1.25;
+  margin: 1.2em 0 0.5em;
+}
+.md h1 {
+  font-size: 1.5em;
+}
+.md h2 {
+  font-size: 1.3em;
+}
+.md h3 {
+  font-size: 1.12em;
+}
+
+.md a {
+  color: var(--md-link);
+}
+
+.md ul,
+.md ol {
+  padding-left: 1.6em;
+}
+.md li + li {
+  margin-top: 0.2em;
+}
+.md li > p {
+  margin-bottom: 0.4em;
+}
+
+.md blockquote {
+  border-left: 3px solid var(--md-border);
+  color: var(--md-muted);
+  padding: 0 0 0 1em;
+}
+
+.md code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  background: var(--md-surface);
+  border-radius: 4px;
+  padding: 0.12em 0.35em;
+}
+.md pre {
+  background: var(--md-surface);
+  border: 1px solid var(--md-border);
+  border-radius: 8px;
+  padding: 0.8em 1em;
+  overflow-x: auto;
+}
+.md pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.85em;
+}
+
+.md .md-table-wrap {
+  overflow-x: auto;
+}
+.md table {
+  border-collapse: collapse;
+}
+.md th,
+.md td {
+  border: 1px solid var(--md-border);
+  padding: 0.35em 0.7em;
+}
+.md th {
+  background: var(--md-surface);
+}
+
+.md img {
+  max-width: 100%;
+}
+.md hr {
+  border: none;
+  border-top: 1px solid var(--md-border);
+  margin: 1.5em 0;
+}
+.md mark {
+  background: color-mix(in srgb, #ffd33d 45%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
+.md kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82em;
+  border: 1px solid var(--md-border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0.05em 0.4em;
+}
+
+/* Math */
+.md .katex {
+  font-size: 1.1em;
+}
+.md .katex-display {
+  margin: 0.8em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.2em 0;
+}
+.md .katex-error {
+  color: var(--md-error) !important;
+}
+
+/* <callout> */
+.md .md-callout {
+  --c: var(--md-info);
+  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+  border-left: 4px solid var(--c);
+  background: color-mix(in srgb, var(--c) 8%, transparent);
+  border-radius: 6px;
+  padding: 0.7em 1em;
+}
+.md .md-callout--tip {
+  --c: var(--md-tip);
+}
+.md .md-callout--success {
+  --c: var(--md-success);
+}
+.md .md-callout--warning {
+  --c: var(--md-warning);
+}
+.md .md-callout--error {
+  --c: var(--md-error);
+}
+.md .md-callout__title {
+  font-weight: 600;
+  color: var(--c);
+  margin-bottom: 0.3em;
+}
+.md .md-callout__body > :last-child {
+  margin-bottom: 0;
+}
+
+/* <hint> / <answer> */
+.md .md-reveal {
+  border: 1px solid var(--md-border);
+  border-radius: 6px;
+  padding: 0.5em 1em;
+}
+.md .md-reveal > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--md-muted);
+}
+.md .md-reveal--answer > summary {
+  color: var(--md-success);
+}
+.md .md-reveal[open] > summary {
+  margin-bottom: 0.5em;
+}
+.md .md-reveal__body > :last-child {
+  margin-bottom: 0;
+}
+
+/* <term> */
+.md .md-term {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}

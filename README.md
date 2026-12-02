@@ -1,0 +1,40 @@
+# TYSS
+
+AI tutor desktop app. Electron + React + TypeScript (electron-vite).
+
+## Scripts
+
+```bash
+npm run dev        # run the app with hot reload
+npm test           # unit tests (vitest)
+npm run typecheck
+npm run lint
+npm run build:mac  # package (also build:win / build:linux)
+```
+
+## Markdown renderer (`src/renderer/src/markdown/`)
+
+`<Markdown content={text} />` renders model output with:
+
+- **GFM**: tables, task lists, footnotes, strikethrough (`~~x~~` only, so "~5 min" stays literal)
+- **LaTeX** via KaTeX: `$…$`, `$$…$$`, and the `\(…\)` / `\[…\]` forms models often emit
+- **Raw HTML**, sanitized: scripts, event handlers, iframes, forms and `javascript:` links are removed; `class` and `style` are allowed
+- **Custom tutor tags** (markdown and math work inside them):
+
+| Tag                                                                        | Renders as                     |
+| -------------------------------------------------------------------------- | ------------------------------ |
+| `<callout type="info\|tip\|warning\|success\|error" title="…">…</callout>` | colored box                    |
+| `<hint title="…">…</hint>`                                                 | collapsed hint                 |
+| `<answer title="…">…</answer>`                                             | collapsed solution             |
+| `<term def="…">word</term>`                                                | dotted-underline glossary term |
+
+To add a tag, add an entry to `customTags.ts` (name, block/inline, allowed attributes)
+and its component to `components.tsx`. The sanitizer and preprocessor pick it up automatically.
+
+Pipeline: `preprocess.ts` → remark-gfm → remark-math → rehype-raw → rehype-sanitize → rehype-katex.
+
+## Security notes
+
+The renderer shows untrusted model output, so the window runs with `sandbox: true`,
+context isolation and no Node integration. A strict CSP blocks remote resources, links
+open in the system browser, and the preload exposes only a narrow `window.api`.
