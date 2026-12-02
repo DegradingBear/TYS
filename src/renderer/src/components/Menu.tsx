@@ -6,6 +6,8 @@ export interface MenuItem {
   /** Destructive action: shown in red. */
   danger?: boolean
   disabled?: boolean
+  /** Draw a divider above this item, to start a new group. */
+  separated?: boolean
 }
 
 /**
@@ -120,7 +122,7 @@ export function Menu({
               role="menuitem"
               tabIndex={-1}
               disabled={it.disabled}
-              className={it.danger ? 'menu__item menu__item--danger' : 'menu__item'}
+              className={`menu__item${it.danger ? ' menu__item--danger' : ''}${it.separated ? ' menu__item--separated' : ''}`}
               onClick={() => {
                 close(false)
                 it.onSelect()

@@ -1,4 +1,4 @@
-import { Menu } from '../components/Menu'
+import { Menu, type MenuItem } from '../components/Menu'
 import { availableGoalActions, GOAL_ACTION_LABEL } from './goalActionList'
 import { useGoalActions, type GoalActionTarget } from './useGoalActions'
 
@@ -8,48 +8,34 @@ interface GoalActionsProps {
   onDeleted: () => void
   /** Rename inline instead of in the edit dialog. */
   onRename?: () => void
+  /** Page-specific items shown above the goal actions (e.g. links to Materials). */
+  extra?: MenuItem[]
 }
 
-/** Goal actions behind a "⋯" menu (home cards, Manage page). */
-export function GoalActionsMenu({ goal, ...handlers }: GoalActionsProps): React.JSX.Element {
+/** Goal actions behind a "⋯" menu (home rows, lesson path header). */
+export function GoalActionsMenu({
+  goal,
+  extra = [],
+  ...handlers
+}: GoalActionsProps): React.JSX.Element {
   const actions = useGoalActions(goal, handlers)
   return (
     <>
       <Menu
         label={`Actions for "${goal.title}"`}
-        items={availableGoalActions(goal.status).map((a) => ({
-          label: GOAL_ACTION_LABEL[a],
-          danger: a === 'delete',
-          disabled: actions.pending,
-          onSelect: () => actions.run(a)
-        }))}
+        items={[
+          ...extra,
+          ...availableGoalActions(goal.status).map((a, i) => ({
+            label: GOAL_ACTION_LABEL[a],
+            separated: (i === 0 && extra.length > 0) || a === 'delete',
+            danger: a === 'delete',
+            disabled: actions.pending,
+            onSelect: () => actions.run(a)
+          }))
+        ]}
       />
       {actions.error ? <span className="form__error">{actions.error}</span> : null}
       {actions.dialogs}
     </>
-  )
-}
-
-/** Goal actions as a list of buttons (lesson path sidebar). */
-export function GoalActionsPanel({ goal, ...handlers }: GoalActionsProps): React.JSX.Element {
-  const actions = useGoalActions(goal, handlers)
-  return (
-    <div className="goal-actions">
-      {availableGoalActions(goal.status).map((a) => (
-        <button
-          key={a}
-          type="button"
-          className={
-            a === 'delete' ? 'goal-actions__btn goal-actions__btn--danger' : 'goal-actions__btn'
-          }
-          disabled={actions.pending}
-          onClick={() => actions.run(a)}
-        >
-          {GOAL_ACTION_LABEL[a]}
-        </button>
-      ))}
-      {actions.error ? <p className="form__error">{actions.error}</p> : null}
-      {actions.dialogs}
-    </div>
   )
 }

@@ -16,10 +16,9 @@ export function ConceptMap({ concepts }: { concepts: ConceptView[] }): React.JSX
       <div className="cmap__head">
         <h3>Concept map</h3>
         <span className="muted">
-          {concepts.length} concepts · {known} already known
+          {concepts.length} · {known} known
         </span>
       </div>
-      <p className="cmap__hint muted">Working backwards: each concept lists what it needs first.</p>
       <ul className="cmap__tree">
         <li className="cmap__goal">
           <div className="cmap__label">
@@ -47,7 +46,11 @@ function ConceptNode({ node, path }: { node: ConceptTreeNode; path: string }): R
       <div className="cmap__label" title={c.why || undefined}>
         <span className="cmap__title">{c.title}</span>
         {c.known ? <span className="cmap__tag">known</span> : null}
-        {node.repeat ? <span className="cmap__tag">see above</span> : null}
+        {node.repeat ? (
+          <span className="cmap__repeat" title="Shown in full above">
+            ↑
+          </span>
+        ) : null}
         {unexpanded ? <span className="cmap__dot" aria-label="not expanded yet" /> : null}
       </div>
       {node.children.length ? (

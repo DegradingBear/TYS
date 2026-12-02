@@ -1,27 +1,27 @@
-/* Markdown renderer styles. Colors come from tokens so the host app can theme them. */
+/* Markdown renderer styles. */
 .md {
-  --md-fg: var(--color-fg, #1f2328);
-  --md-muted: var(--color-muted, #59636e);
-  --md-border: var(--color-border, #d1d9e0);
-  --md-surface: var(--color-surface-2, #f6f8fa);
-  --md-link: var(--color-accent, #0969da);
-  --md-info: #0969da;
-  --md-tip: #1a7f37;
-  --md-success: #1a7f37;
-  --md-warning: #9a6700;
-  --md-error: #cf222e;
-  /* Code token colors (GitHub-like), used by the highlight.js classes below. */
-  --md-code-keyword: #cf222e;
-  --md-code-string: #0a3069;
-  --md-code-number: #0550ae;
-  --md-code-comment: #6e7781;
-  --md-code-title: #8250df;
-  --md-code-type: #953800;
-  --md-code-tag: #116329;
-  --md-code-added: #116329;
-  --md-code-added-bg: #dafbe1;
-  --md-code-deleted: #82071e;
-  --md-code-deleted-bg: #ffebe9;
+  /* Colours come from assets/theme.css. */
+  --md-fg: var(--color-fg);
+  --md-muted: var(--color-muted);
+  --md-border: var(--color-border);
+  --md-surface: var(--color-surface);
+  --md-link: var(--color-accent);
+  --md-info: var(--color-info);
+  --md-tip: var(--color-accent);
+  --md-success: var(--color-success);
+  --md-warning: var(--color-warning);
+  --md-error: var(--color-danger);
+  --md-code-keyword: var(--code-keyword);
+  --md-code-string: var(--code-string);
+  --md-code-number: var(--code-number);
+  --md-code-comment: var(--code-comment);
+  --md-code-title: var(--code-title);
+  --md-code-type: var(--code-type);
+  --md-code-tag: var(--code-tag);
+  --md-code-added: var(--code-added);
+  --md-code-added-bg: var(--code-added-bg);
+  --md-code-deleted: var(--code-deleted);
+  --md-code-deleted-bg: var(--code-deleted-bg);
 
   color: var(--md-fg);
   line-height: 1.6;
@@ -29,27 +29,6 @@
   /* Keep model-styled HTML (position: fixed, huge sizes…) clipped to the message box. */
   contain: layout paint;
   position: relative;
-}
-
-@media (prefers-color-scheme: dark) {
-  .md {
-    --md-info: #4493f8;
-    --md-tip: #3fb950;
-    --md-success: #3fb950;
-    --md-warning: #d29922;
-    --md-error: #f85149;
-    --md-code-keyword: #ff7b72;
-    --md-code-string: #a5d6ff;
-    --md-code-number: #79c0ff;
-    --md-code-comment: #8b949e;
-    --md-code-title: #d2a8ff;
-    --md-code-type: #ffa657;
-    --md-code-tag: #7ee787;
-    --md-code-added: #aff5b4;
-    --md-code-added-bg: #033a16;
-    --md-code-deleted: #ffdcd7;
-    --md-code-deleted-bg: #67060c;
-  }
 }
 
 .md > :first-child {
@@ -109,7 +88,7 @@
 }
 
 .md code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 0.88em;
   background: var(--md-surface);
   border-radius: 4px;
@@ -151,7 +130,7 @@
   color: var(--md-muted);
 }
 .md .md-code-lang {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
 }
 .md .md-code-copy {
   font: inherit;
@@ -259,12 +238,12 @@
   margin: 1.5em 0;
 }
 .md mark {
-  background: color-mix(in srgb, #ffd33d 45%, transparent);
+  background: color-mix(in srgb, var(--color-warning) 28%, transparent);
   color: inherit;
   border-radius: 2px;
 }
 .md kbd {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 0.82em;
   border: 1px solid var(--md-border);
   border-bottom-width: 2px;
@@ -286,14 +265,12 @@
   color: var(--md-error) !important;
 }
 
-/* <callout> */
+/* <callout>: a tint and a coloured title, nothing else. */
 .md .md-callout {
   --c: var(--md-info);
-  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
-  border-left: 4px solid var(--c);
   background: color-mix(in srgb, var(--c) 8%, transparent);
-  border-radius: 6px;
-  padding: 0.7em 1em;
+  border-radius: 10px;
+  padding: 0.85em 1.1em;
 }
 .md .md-callout--tip {
   --c: var(--md-tip);
@@ -316,22 +293,41 @@
   margin-bottom: 0;
 }
 
-/* <hint> / <answer> */
-.md .md-reveal {
-  border: 1px solid var(--md-border);
-  border-radius: 6px;
-  padding: 0.5em 1em;
-}
+/* <hint> / <answer>: an inline disclosure, part of the text. */
 .md .md-reveal > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
   cursor: pointer;
   font-weight: 600;
   color: var(--md-muted);
+  list-style: none;
+}
+.md .md-reveal > summary::-webkit-details-marker {
+  display: none;
+}
+.md .md-reveal > summary::before {
+  content: '';
+  width: 0.45em;
+  height: 0.45em;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.md .md-reveal[open] > summary::before {
+  transform: rotate(45deg);
+}
+.md .md-reveal > summary:hover {
+  color: var(--md-fg);
 }
 .md .md-reveal--answer > summary {
-  color: var(--md-success);
+  color: var(--md-link);
 }
-.md .md-reveal[open] > summary {
-  margin-bottom: 0.5em;
+.md .md-reveal[open] > .md-reveal__body {
+  margin-top: 0.5em;
+  padding-left: 1em;
+  border-left: 2px solid var(--md-border);
 }
 .md .md-reveal__body > :last-child {
   margin-bottom: 0;

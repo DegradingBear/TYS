@@ -84,10 +84,7 @@ export function NewGoalPage(): React.JSX.Element {
       <main className="page__body">
         <div className="new-goal">
           <h1>What do you want to learn?</h1>
-          <p className="muted">
-            Describe it in your own words. Attach past papers, notes or a syllabus if you have them.
-            Next, a planner will ask about your background and build a lesson plan.
-          </p>
+          <p className="muted">A planner asks about your background, then builds the lessons.</p>
           <div
             className={`prompt-box${dragging ? ' prompt-box--drag' : ''}`}
             onDragOver={(e) => {
@@ -133,10 +130,15 @@ export function NewGoalPage(): React.JSX.Element {
               </ul>
             ) : null}
             <div className="prompt-box__bar">
-              <button type="button" className="btn btn--small" onClick={() => void pick()}>
+              <button
+                type="button"
+                className="btn btn--small btn--ghost"
+                onClick={() => void pick()}
+                title="Or drop files onto the box"
+              >
                 Attach files
               </button>
-              <span className="muted prompt-box__hint">or drop them here</span>
+
               <button
                 type="button"
                 className="btn btn--primary"

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { GoalStatus, GoalSummary } from '../../../shared/data'
 import { TopBar } from '../components/TopBar'
-import { plural, timeAgo } from '../lib/format'
+import { timeAgo } from '../lib/format'
 import { useLoad } from '../lib/useLoad'
 import { useNav } from '../nav'
 import { GoalActionsMenu } from './GoalActions'
@@ -26,45 +26,43 @@ export function HomePage(): React.JSX.Element {
     navigate({ page: 'goal', goalId: id })
   }
 
+  // Status filters only appear once there's something to filter.
+  const counts = TABS.map((t) => all.filter((g) => g.status === t.status).length)
+  const showTabs = counts[1] + counts[2] > 0
+
   return (
     <div className="page">
       <TopBar crumbs={[{ label: 'Goals' }]} />
       <main className="page__body">
-        <div className="container">
+        <div className="container container--narrow">
           <div className="home__head">
-            <div>
-              <h1>Your goals</h1>
-              <p className="muted">
-                Each goal is a set of lessons working toward one understanding.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={() => navigate({ page: 'new-goal' })}
-            >
-              New goal
-            </button>
+            <h1>Goals</h1>
+            {all.length ? (
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => navigate({ page: 'new-goal' })}
+              >
+                New goal
+              </button>
+            ) : null}
           </div>
 
-          {all.length ? (
-            <div className="tabs" role="tablist">
-              {TABS.map((t) => {
-                const n = all.filter((g) => g.status === t.status).length
-                return (
-                  <button
-                    key={t.status}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === t.status}
-                    className="tabs__tab"
-                    onClick={() => setTab(t.status)}
-                  >
-                    {t.label}
-                    {n ? <span className="tabs__count">{n}</span> : null}
-                  </button>
-                )
-              })}
+          {showTabs ? (
+            <div className="segmented" role="tablist" aria-label="Filter goals">
+              {TABS.map((t, i) => (
+                <button
+                  key={t.status}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.status}
+                  className="segmented__item"
+                  onClick={() => setTab(t.status)}
+                >
+                  {t.label}
+                  {counts[i] ? <span className="segmented__count">{counts[i]}</span> : null}
+                </button>
+              ))}
             </div>
           ) : null}
 
@@ -72,11 +70,8 @@ export function HomePage(): React.JSX.Element {
 
           {goals.loading && !goals.data ? null : !all.length ? (
             <div className="empty">
-              <h2>Start with a goal</h2>
-              <p>
-                Describe something you want to understand, or paste the kind of exam questions you
-                want to be able to answer. Lessons for it are organized under the goal.
-              </p>
+              <h2>What do you want to learn?</h2>
+              <p>Describe a topic or paste an exam question, and you get a plan of lessons.</p>
               <div className="empty__actions">
                 <button
                   type="button"
@@ -86,23 +81,23 @@ export function HomePage(): React.JSX.Element {
                   Create a goal
                 </button>
                 <button type="button" className="btn" onClick={() => void createSample()}>
-                  Explore a sample goal
+                  Try a sample
                 </button>
               </div>
             </div>
           ) : !shown.length ? (
             <p className="muted empty--small">No {tab} goals.</p>
           ) : (
-            <div className="goal-grid">
+            <ul className="goal-list">
               {shown.map((g) => (
-                <GoalCard
+                <GoalRow
                   key={g.id}
                   goal={g}
                   onOpen={() => navigate({ page: 'goal', goalId: g.id })}
                   onChanged={goals.reload}
                 />
               ))}
-            </div>
+            </ul>
           )}
         </div>
       </main>
@@ -110,7 +105,7 @@ export function HomePage(): React.JSX.Element {
   )
 }
 
-function GoalCard({
+function GoalRow({
   goal,
   onOpen,
   onChanged
@@ -123,35 +118,38 @@ function GoalCard({
     ? Math.round((goal.completedLessonCount / goal.lessonCount) * 100)
     : 0
   const last = goal.lastOpenedAt
-    ? `studied ${timeAgo(goal.lastOpenedAt)}`
-    : `created ${timeAgo(goal.createdAt)}`
+    ? `Studied ${timeAgo(goal.lastOpenedAt)}`
+    : `Created ${timeAgo(goal.createdAt)}`
   return (
-    <div className="goal-card-wrap">
-      <button type="button" className="goal-card" onClick={onOpen}>
-        <h3>{goal.title}</h3>
-        {goal.description ? <p className="goal-card__desc">{goal.description}</p> : null}
-        <div className="goal-card__footer">
-          <div
-            className="progress"
-            role="progressbar"
-            aria-valuenow={pct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Lessons completed"
-          >
-            <div className="progress__bar" style={{ width: `${pct}%` }} />
-          </div>
-          <div className="goal-card__meta">
-            <span>
-              {goal.lessonCount
-                ? `${goal.completedLessonCount}/${plural(goal.lessonCount, 'lesson')} done`
-                : 'No lessons yet'}
-            </span>
-            <span>{last}</span>
-          </div>
-        </div>
+    <li className="goal-row">
+      <button type="button" className="goal-row__main" onClick={onOpen}>
+        <span className="goal-row__text">
+          <span className="goal-row__title">{goal.title}</span>
+          <span className="goal-row__meta">{last}</span>
+        </span>
+        <span className="goal-row__progress">
+          {goal.lessonCount ? (
+            <>
+              <span className="goal-row__count">
+                {goal.completedLessonCount}/{goal.lessonCount}
+              </span>
+              <span
+                className="progress goal-row__bar"
+                role="progressbar"
+                aria-valuenow={pct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Lessons completed"
+              >
+                <span className="progress__bar" style={{ width: `${pct}%` }} />
+              </span>
+            </>
+          ) : (
+            <span className="goal-row__count">Not planned</span>
+          )}
+        </span>
       </button>
       <GoalActionsMenu goal={goal} onChanged={onChanged} onDeleted={onChanged} />
-    </div>
+    </li>
   )
 }

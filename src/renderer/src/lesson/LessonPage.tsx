@@ -109,12 +109,13 @@ export function LessonPage({ lessonId }: { lessonId: string }): React.JSX.Elemen
           {!chatOpen ? (
             <button
               type="button"
-              className="lesson__ask"
+              className="btn btn--small btn--ghost"
               onClick={() => setChatOpen(true)}
               title="Open tutor (⌘J)"
             >
               <ChatIcon />
-              Ask the tutor
+              Tutor
+              <span className="btn__kbd">⌘J</span>
             </button>
           ) : null}
         </TopBar>
@@ -129,21 +130,23 @@ export function LessonPage({ lessonId }: { lessonId: string }): React.JSX.Elemen
                   type="button"
                   className={`btn${completed ? '' : ' btn--primary'}`}
                   onClick={() => void toggleComplete()}
+                  title={completed ? 'Mark as not complete' : undefined}
                 >
-                  {completed ? '✓ Completed · undo' : 'Mark as complete'}
+                  {completed ? '✓ Completed' : 'Mark as complete'}
                 </button>
                 {next ? (
                   <button
                     type="button"
                     className="btn"
+                    title={next.title}
                     onClick={() => navigate({ page: 'lesson', lessonId: next.id })}
                   >
-                    Next: {next.title} →
+                    Next lesson →
                   </button>
                 ) : null}
                 <button
                   type="button"
-                  className="btn btn--small lesson-rewrite"
+                  className="btn btn--small btn--ghost lesson-rewrite"
                   disabled={busy}
                   onClick={() => setConfirmRewrite(true)}
                   title="Discard this lesson and write it again"

@@ -17,10 +17,6 @@ export function Spectrum({
   return (
     <div className={`spectrum${interactive ? ' spectrum--open' : ''}`}>
       <p className="spectrum__question">{data.question}</p>
-      <div className="spectrum__ends" aria-hidden>
-        <span>More foundational</span>
-        <span>More advanced</span>
-      </div>
       <div className="spectrum__track" role="radiogroup" aria-label={data.question}>
         <div className="spectrum__line" aria-hidden />
         {data.points.map((p, i) => (
@@ -59,13 +55,7 @@ export function Spectrum({
           </button>
         ))}
       </div>
-      <p className="spectrum__detail">
-        {active !== null
-          ? data.points[active].description
-          : interactive
-            ? 'Hover over a point to see what it means, then click where you are.'
-            : ''}
-      </p>
+      <p className="spectrum__detail">{active !== null ? data.points[active].description : ''}</p>
     </div>
   )
 }
@@ -112,7 +102,7 @@ export function PlanCard({
   return (
     <div className="plan-card">
       <div className="plan-card__head">
-        <h3>Proposed plan · {data.lessons.length} lessons</h3>
+        <h3>{data.lessons.length} lessons</h3>
         {data.summary ? <p>{data.summary}</p> : null}
       </div>
       <ol className="plan-card__lessons">
@@ -152,7 +142,7 @@ export function PlanCard({
       </ol>
       {canAccept ? (
         <div className="plan-card__actions">
-          <span className="muted">Want changes? Tell the planner below.</span>
+          <span className="muted">Or ask for changes below.</span>
           <button type="button" className="btn btn--primary" onClick={onAccept}>
             Accept plan
           </button>

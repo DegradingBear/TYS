@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { GoalDetail, LessonSummary } from '../../../shared/data'
 import { InlineEdit } from '../components/InlineEdit'
 import { TopBar } from '../components/TopBar'
-import { GoalActionsPanel } from '../goals/GoalActions'
-import { timeAgo } from '../lib/format'
+import type { MenuItem } from '../components/Menu'
+import { GoalActionsMenu } from '../goals/GoalActions'
 import { useLoad } from '../lib/useLoad'
 import { useNav } from '../nav'
 import { GoalEditChat } from './GoalEditChat'
@@ -37,15 +37,7 @@ export function LessonPathPage({ goalId }: { goalId: string }): React.JSX.Elemen
 
   return (
     <div className="page">
-      <TopBar crumbs={[{ label: 'Goals', to: { page: 'home' } }, { label: g?.title ?? '…' }]}>
-        <button
-          type="button"
-          className="btn btn--small"
-          onClick={() => navigate({ page: 'goal-manage', goalId })}
-        >
-          Manage goal
-        </button>
-      </TopBar>
+      <TopBar crumbs={[{ label: 'Goals', to: { page: 'home' } }, { label: g?.title ?? '…' }]} />
       <main className="page__body">
         {goal.error ? <p className="form__error container">{goal.error}</p> : null}
         {!goal.loading && goal.data === null ? (
@@ -65,11 +57,22 @@ interface GoalHandlers {
 }
 
 function PathView({ goal, ...handlers }: { goal: GoalDetail } & GoalHandlers): React.JSX.Element {
+  const { navigate } = useNav()
   const stats = goalStats(goal)
   const lessons = [...goal.lessons].sort((a, b) => a.position - b.position)
   const [renaming, setRenaming] = useState(false)
+  // Descriptions made from the first prompt often just repeat the title.
+  const showDescription =
+    goal.description.trim() &&
+    goal.description.trim().toLowerCase() !== goal.title.trim().toLowerCase()
+  const links: MenuItem[] = [
+    { label: 'Materials', onSelect: () => navigate({ page: 'goal-manage', goalId: goal.id }) },
+    ...(goal.planStatus !== 'none'
+      ? [{ label: 'Lesson plan chat', onSelect: () => navigate({ page: 'plan', goalId: goal.id }) }]
+      : [])
+  ]
   return (
-    <div className="path-layout">
+    <div className={`path-layout${lessons.length ? '' : ' path-layout--solo'}`}>
       <section className="path-main" aria-label="Lessons">
         <header className="path-head">
           {renaming ? (
@@ -85,20 +88,26 @@ function PathView({ goal, ...handlers }: { goal: GoalDetail } & GoalHandlers): R
               }}
             />
           ) : (
-            <h1>
-              {goal.title}
+            <div className="path-head__top">
+              <h1>{goal.title}</h1>
               {goal.status !== 'active' ? (
-                <span className={`chip chip--${goal.status} path-head__chip`}>
+                <span className={`chip chip--${goal.status}`}>
                   {goal.status === 'completed' ? 'Completed' : 'Archived'}
                 </span>
               ) : null}
-            </h1>
+              <GoalActionsMenu
+                goal={goal}
+                extra={links}
+                onRename={() => setRenaming(true)}
+                {...handlers}
+              />
+            </div>
           )}
-          {goal.description ? <p className="path-head__desc">{goal.description}</p> : null}
+          {showDescription ? <p className="path-head__desc">{goal.description}</p> : null}
+          {lessons.length ? <Progress stats={stats} /> : null}
         </header>
         {lessons.length ? (
           <>
-            <ProgressBar stats={stats} />
             <LessonPath
               lessons={lessons}
               nextId={stats.next?.id ?? null}
@@ -110,39 +119,41 @@ function PathView({ goal, ...handlers }: { goal: GoalDetail } & GoalHandlers): R
           <NoLessons goal={goal} />
         )}
       </section>
-      <aside className="path-side" aria-label="Goal">
-        <StatsCard stats={stats} />
-        <GoalCard goal={goal} {...handlers} onRename={() => setRenaming(true)} />
-        <section className="path-card" aria-label="Edit this goal">
+      {/* Without lessons there's nothing to change yet: planning happens in the plan chat. */}
+      {lessons.length ? (
+        <aside className="path-side" aria-label="Change this plan">
           <GoalEditChat goalId={goal.id} onChanged={handlers.onChanged} />
-        </section>
-      </aside>
+        </aside>
+      ) : null}
     </div>
   )
 }
 
-function ProgressBar({ stats }: { stats: GoalStats }): React.JSX.Element {
+/** One line of numbers plus a thin bar: the whole progress summary. */
+function Progress({ stats }: { stats: GoalStats }): React.JSX.Element {
+  const parts = [`${stats.completed} of ${stats.total} lessons`]
+  if (stats.totalSeconds >= 60) parts.push(`${hoursAndMinutes(stats.totalSeconds)} studied`)
+  if (stats.estimatedSecondsLeft !== null)
+    parts.push(`about ${hoursAndMinutes(stats.estimatedSecondsLeft)} left`)
   return (
     <div className="path-progress">
-      <div className="path-progress__label">
-        <span>
-          <strong>{stats.completed}</strong> of {stats.total} lessons
-        </span>
-        <span className="path-progress__pct">{stats.percent}%</span>
-      </div>
+      <p className="path-progress__label">{parts.join(' · ')}</p>
       <div
-        className="path-progress__track"
+        className="progress"
         role="progressbar"
         aria-valuenow={stats.percent}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label="Goal progress"
       >
-        <div className="path-progress__fill" style={{ width: `${stats.percent}%` }} />
+        <div className="progress__bar" style={{ width: `${stats.percent}%` }} />
       </div>
     </div>
   )
 }
+
+/** Finished lessons beyond this many fold into one "N completed" row. */
+const VISIBLE_DONE = 2
 
 function LessonPath({
   lessons,
@@ -155,21 +166,34 @@ function LessonPath({
 }): React.JSX.Element {
   const { navigate } = useNav()
   const nextRef = useRef<HTMLLIElement>(null)
+  const [showDone, setShowDone] = useState(false)
 
   // Bring the next lesson into view once, when the path first appears.
   useEffect(() => {
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const t = setTimeout(
-      () =>
-        nextRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' }),
-      250
-    )
+    const t = setTimeout(() => nextRef.current?.scrollIntoView({ block: 'nearest' }), 100)
     return () => clearTimeout(t)
   }, [])
 
+  // Lessons finished in a row from the start fold away; later ones (done out of order) stay.
+  let leadingDone = 0
+  while (leadingDone < lessons.length && lessons[leadingDone].progress === 'completed')
+    leadingDone++
+  const folded = !showDone && leadingDone > VISIBLE_DONE ? leadingDone - VISIBLE_DONE : 0
+
   return (
     <ol className="path">
-      {lessons.map((l, i) => {
+      {folded ? (
+        <li className="path-step is-done path-step--fold">
+          <span className="path-step__node" aria-hidden>
+            <CheckMark />
+          </span>
+          <button type="button" className="path-fold" onClick={() => setShowDone(true)}>
+            {folded} earlier lessons completed · <span className="path-fold__show">Show</span>
+          </button>
+        </li>
+      ) : null}
+      {lessons.slice(folded).map((l, j) => {
+        const i = j + folded
         const done = l.progress === 'completed'
         const isNext = l.id === nextId
         // Planned lessons are written when first opened.
@@ -182,8 +206,6 @@ function LessonPath({
             key={l.id}
             ref={isNext ? nextRef : undefined}
             className={`path-step${done ? ' is-done' : ''}${isNext ? ' is-next' : ''}`}
-            // Stagger the tick animation down the list.
-            style={{ '--i': i } as React.CSSProperties}
           >
             <span className="path-step__node" aria-hidden>
               {done ? <CheckMark /> : i + 1}
@@ -191,19 +213,13 @@ function LessonPath({
             {isNext ? (
               <div className="path-next">
                 <div className="path-next__top">
-                  <span className="path-next__eyebrow">Up next · Lesson {i + 1}</span>
+                  <h2 className="path-next__title">{l.title}</h2>
                   {menu}
                 </div>
-                <h2 className="path-next__title">{l.title}</h2>
                 {l.objective ? <p className="path-next__objective">{l.objective}</p> : null}
-                <div className="path-next__actions">
-                  <button type="button" className="btn btn--primary" onClick={open}>
-                    {l.progress === 'in_progress' ? 'Continue lesson' : 'Start lesson'}
-                  </button>
-                  {l.status === 'planned' ? (
-                    <span className="path-next__pending">Written for you when you open it.</span>
-                  ) : null}
-                </div>
+                <button type="button" className="btn btn--primary" onClick={open}>
+                  {l.progress === 'in_progress' ? 'Continue lesson' : 'Start lesson'}
+                </button>
               </div>
             ) : (
               <div className="path-step__row">
@@ -211,15 +227,10 @@ function LessonPath({
                   type="button"
                   className="path-step__body"
                   onClick={open}
+                  title={l.objective || undefined}
                   aria-label={`${l.title}${done ? ' (completed)' : ''}`}
                 >
-                  <span className="path-step__title">{l.title}</span>
-                  {!done && l.objective ? (
-                    <span className="path-step__objective">{l.objective}</span>
-                  ) : null}
-                  {!done && l.status === 'planned' ? (
-                    <span className="path-step__tag">Not written yet</span>
-                  ) : null}
+                  {l.title}
                 </button>
                 {menu}
               </div>
@@ -249,8 +260,8 @@ function CheckMark(): React.JSX.Element {
 function Finished(): React.JSX.Element {
   return (
     <div className="path-finished">
-      <strong>Every lesson done.</strong> You&apos;ve completed this goal&apos;s plan. Mark the goal
-      completed from the sidebar, or ask the planner for more lessons.
+      <strong>Every lesson done.</strong> Ask for more lessons on the right, or mark the goal
+      completed from the ⋯ menu.
     </div>
   )
 }
@@ -264,86 +275,11 @@ function NoLessons({ goal }: { goal: GoalDetail }): React.JSX.Element {
   return (
     <div className="empty">
       <h2>{goal.planStatus === 'planning' ? 'Your plan isn’t finished yet' : 'No lessons yet'}</h2>
-      <p>The planner builds the lessons for this goal from what you already know.</p>
       <div className="empty__actions">
         <button type="button" className="btn btn--primary" onClick={() => void openPlan()}>
           {goal.planStatus === 'planning' ? 'Continue planning' : 'Plan lessons'}
         </button>
       </div>
     </div>
-  )
-}
-
-function StatsCard({ stats }: { stats: GoalStats }): React.JSX.Element {
-  const rows: { label: string; value: string; hint?: string }[] = [
-    { label: 'Time studied', value: hoursAndMinutes(stats.totalSeconds) },
-    { label: 'Lessons completed', value: `${stats.completed} / ${stats.total}` },
-    { label: 'Completed this week', value: String(stats.completedThisWeek) },
-    {
-      label: 'Average per lesson',
-      value: stats.avgSecondsPerLesson !== null ? hoursAndMinutes(stats.avgSecondsPerLesson) : '–'
-    },
-    {
-      label: 'Estimated time left',
-      value:
-        stats.estimatedSecondsLeft !== null
-          ? `~${hoursAndMinutes(stats.estimatedSecondsLeft)}`
-          : '–',
-      hint: 'Based on your average for finished lessons'
-    },
-    {
-      label: 'Last studied',
-      value: stats.lastStudiedAt !== null ? timeAgo(stats.lastStudiedAt) : 'Not yet'
-    },
-    { label: 'Started', value: new Date(stats.startedAt).toLocaleDateString() }
-  ]
-  return (
-    <section className="path-card path-stats" aria-label="Statistics">
-      <div className="path-ring" style={{ '--pct': stats.percent } as React.CSSProperties}>
-        <span className="path-ring__value">{stats.percent}%</span>
-        <span className="path-ring__label">complete</span>
-      </div>
-      <dl className="path-stats__list">
-        {rows.map((r) => (
-          <div key={r.label} className="path-stats__row" title={r.hint}>
-            <dt>{r.label}</dt>
-            <dd>{r.value}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  )
-}
-
-/** Goal controls: rename, description, status, delete, plus links to the plan and materials. */
-function GoalCard({
-  goal,
-  onRename,
-  ...handlers
-}: { goal: GoalDetail; onRename: () => void } & GoalHandlers): React.JSX.Element {
-  const { navigate } = useNav()
-  return (
-    <section className="path-card" aria-label="Goal settings">
-      <h2 className="path-card__title">Goal</h2>
-      <GoalActionsPanel goal={goal} onRename={onRename} {...handlers} />
-      <div className="path-card__links">
-        {goal.planStatus !== 'none' ? (
-          <button
-            type="button"
-            className="btn btn--small"
-            onClick={() => navigate({ page: 'plan', goalId: goal.id })}
-          >
-            Lesson plan chat
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="btn btn--small"
-          onClick={() => navigate({ page: 'goal-manage', goalId: goal.id })}
-        >
-          Materials
-        </button>
-      </div>
-    </section>
   )
 }

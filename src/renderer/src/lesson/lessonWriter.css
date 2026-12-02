@@ -10,11 +10,8 @@
 }
 .lesson-brief__label {
   margin: 0 0 6px;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--color-muted);
 }
 .lesson-brief ul {
   margin: 0;
@@ -30,10 +27,9 @@
   gap: 10px;
   margin-top: 28px;
   padding: 10px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-float);
   font-size: 14px;
 }
 .writer-status--done {
@@ -81,7 +77,7 @@
 .lesson-draft__note {
   margin: 0 0 16px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--color-surface-2);
   color: var(--color-muted);
   font-size: 14px;

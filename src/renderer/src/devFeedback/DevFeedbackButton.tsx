@@ -2,6 +2,8 @@
 // app. Notes are appended to dev-feedback.md in the project root (src/main/devFeedback.ts).
 // Remove this folder, its use in TopBar.tsx and the main/preload parts when done.
 import { useState } from 'react'
+import { NoteIcon } from '../chat/icons'
+import { IconButton } from '../components/IconButton'
 import { Modal } from '../components/Modal'
 
 /** `where` labels the note with the page it was written on (the breadcrumb trail). */
@@ -9,9 +11,9 @@ export function DevFeedbackButton({ where }: { where: string }): React.JSX.Eleme
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" className="btn btn--small" onClick={() => setOpen(true)}>
-        Feedback
-      </button>
+      <IconButton label="Dev feedback note" onClick={() => setOpen(true)}>
+        <NoteIcon />
+      </IconButton>
       {open ? <DevFeedbackDialog where={where} onClose={() => setOpen(false)} /> : null}
     </>
   )

@@ -25,10 +25,11 @@ npm run build:mac  # package (also build:win / build:linux)
    materials, sources). The learner can ask for changes, then **Accept plan**, which creates
    the lessons as "planned".
 3. **Lesson path** (`src/renderer/src/journey/`): opening a goal shows its lessons top to
-   bottom, finished ones ticked off, the next one highlighted and scrolled into view, with a
-   progress bar and study statistics (time studied, average per lesson, estimated time left).
-   Goals and lessons have rename / reorder / complete / archive / rewrite / delete controls,
-   and a **Change this goal** chat in the sidebar runs the planner in edit mode
+   bottom, earlier finished ones folded away, the next one highlighted, with one line of
+   progress (lessons done, time studied, estimated time left). Goal actions (materials, plan
+   chat, rename, complete, archive, delete) live in the ⋯ menu by the title; lessons have
+   their own ⋯ menus. A **Change this plan** chat fills the sidebar and runs the planner in
+   edit mode
    (`prompts/planner/edit.md`): it can retitle the goal and add, edit, move or remove lessons,
    with the rules (e.g. started lessons are never removed) enforced in code.
 4. **Lessons** (`src/renderer/src/lesson/`, `src/main/lessonWriter/`): a planned lesson is
@@ -60,6 +61,12 @@ Attached materials are never put in a prompt by default. The tutor and planner g
 decide when to use them, so goals with lots of material stay cheap.
 
 See [AGENTS.md](AGENTS.md) for the rules every change should follow.
+
+## Look and feel
+
+Colours, radii and shadows are tokens in `src/renderer/src/assets/theme.css` (light and
+dark); change the palette there. The design rules the UI follows are in
+[`docs/ux-plan.md`](docs/ux-plan.md).
 
 ## Prompts
 

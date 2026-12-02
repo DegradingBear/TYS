@@ -10,13 +10,13 @@ import { Modal } from '../components/Modal'
 const PROVIDERS: { id: ProviderId; title: string; body: string }[] = [
   {
     id: 'claude-code',
-    title: 'Claude Code (local)',
-    body: 'Uses the Claude Code installed on this computer and the account it is logged in with, e.g. your Claude Pro plan.'
+    title: 'Claude Code',
+    body: 'Your installed Claude Code and its login (e.g. a Pro plan).'
   },
   {
     id: 'api',
     title: 'Claude API',
-    body: `${API_MODEL_LABEL} through the Claude API. Billed per token to the API key below.`
+    body: `${API_MODEL_LABEL}, billed per token to your API key.`
   }
 ]
 
@@ -62,7 +62,6 @@ function ProviderSection({
   return (
     <section className="settings__section">
       <h3>AI provider</h3>
-      <p className="settings__hint">Used by the tutor and the lesson planner everywhere.</p>
       <div className="settings__options" role="radiogroup" aria-label="AI provider">
         {PROVIDERS.map((p) => (
           <label
@@ -92,19 +91,13 @@ function ProviderSection({
 
 function ClaudeCodeSection({ claudePath }: { claudePath: string | null }): React.JSX.Element {
   return (
-    <section className="settings__section">
-      <h3>Claude Code</h3>
-      <p className="settings__hint">
-        {claudePath ? (
-          <>
-            Found at <code>{claudePath}</code>. Run <code>claude</code> and <code>/status</code> in
-            a terminal to see which account it uses.
-          </>
-        ) : (
-          'Install Claude Code and log in by running `claude` in a terminal, then restart the app.'
-        )}
-      </p>
-    </section>
+    <p className="settings__hint settings__path">
+      {claudePath ? (
+        <code>{claudePath}</code>
+      ) : (
+        'Install Claude Code, log in with `claude`, then restart the app.'
+      )}
+    </p>
   )
 }
 
@@ -121,8 +114,8 @@ function ApiKeySection({
       <h3>API key</h3>
       <p className="settings__hint">
         {hasApiKey
-          ? 'A key is saved, encrypted with your system keychain.'
-          : 'No key saved. The app will use ANTHROPIC_API_KEY if it is set. Create a key at platform.claude.com.'}
+          ? 'Saved in your system keychain.'
+          : 'No key saved; ANTHROPIC_API_KEY is used if set.'}
       </p>
       <form
         className="settings__row"
@@ -139,11 +132,15 @@ function ApiKeySection({
           aria-label="API key"
           autoComplete="off"
         />
-        <button type="submit" disabled={!key.trim()}>
+        <button type="submit" className="btn btn--small" disabled={!key.trim()}>
           Save
         </button>
         {hasApiKey ? (
-          <button type="button" onClick={() => void update({ apiKey: null })}>
+          <button
+            type="button"
+            className="btn btn--small btn--ghost"
+            onClick={() => void update({ apiKey: null })}
+          >
             Remove
           </button>
         ) : null}
@@ -180,10 +177,7 @@ function LearnerProfileSection(): React.JSX.Element {
   return (
     <section className="settings__section">
       <h3>About you</h3>
-      <p className="settings__hint">
-        Your background, level and what you&apos;re studying for. The tutor and planner read this
-        for every goal; lesson feedback may add short notes to it.
-      </p>
+      <p className="settings__hint">Read by the planner and tutor for every goal.</p>
       <textarea
         className="settings__textarea"
         rows={4}
@@ -204,6 +198,7 @@ function LearnerProfileSection(): React.JSX.Element {
         ) : null}
         <button
           type="button"
+          className="btn btn--small"
           disabled={text === null || text === saved}
           onClick={() => void save()}
         >

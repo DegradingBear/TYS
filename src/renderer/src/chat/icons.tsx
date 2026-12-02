@@ -5,7 +5,7 @@ const base = {
   viewBox: '0 0 24 24',
   fill: 'none',
   stroke: 'currentColor',
-  strokeWidth: 2,
+  strokeWidth: 1.75,
   strokeLinecap: 'round' as const,
   strokeLinejoin: 'round' as const,
   'aria-hidden': true
@@ -40,5 +40,11 @@ export const SendIcon = (): React.JSX.Element => (
 export const StopIcon = (): React.JSX.Element => (
   <svg {...base} fill="currentColor" stroke="none">
     <rect x="7" y="7" width="10" height="10" rx="2" />
+  </svg>
+)
+export const NoteIcon = (): React.JSX.Element => (
+  <svg {...base}>
+    <path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4z" />
+    <path d="M9 8h6M9 12h4" />
   </svg>
 )

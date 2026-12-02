@@ -3,7 +3,6 @@ import { Markdown } from '../markdown/Markdown'
 import type { ChatMessage } from './chatMessages'
 
 const SUGGESTIONS = [
-  'Summarize this lesson in 3 bullet points',
   'Quiz me on this lesson',
   'Explain the hardest part more simply',
   'Give me a practice problem'

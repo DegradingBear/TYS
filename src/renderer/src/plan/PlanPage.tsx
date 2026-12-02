@@ -30,7 +30,8 @@ export function PlanPage({ goalId }: { goalId: string }): React.JSX.Element {
   const [live, setLive] = useState<{ itemId: string; text: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
-  const [mapOpen, setMapOpen] = useState(true)
+  // null: the default, which is open while planning and closed once the plan is accepted.
+  const [mapChoice, setMapChoice] = useState<boolean | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
 
@@ -93,6 +94,7 @@ export function PlanPage({ goalId }: { goalId: string }): React.JSX.Element {
   // A streamed message whose saved item hasn't been loaded yet is shown at the end.
   const liveUnlisted = live && !items.some((i) => i.id === live.itemId) ? live : null
   const groups = groupItems(items)
+  const mapOpen = mapChoice ?? state.planStatus !== 'accepted'
 
   return (
     <div className="page">
@@ -104,8 +106,13 @@ export function PlanPage({ goalId }: { goalId: string }): React.JSX.Element {
         ]}
       >
         {state.concepts.length ? (
-          <button type="button" className="btn btn--small" onClick={() => setMapOpen((o) => !o)}>
-            {mapOpen ? 'Hide' : 'Show'} concept map
+          <button
+            type="button"
+            className="btn btn--small btn--ghost"
+            aria-pressed={mapOpen}
+            onClick={() => setMapChoice(!mapOpen)}
+          >
+            Concept map
           </button>
         ) : null}
       </TopBar>
@@ -171,16 +178,16 @@ export function PlanPage({ goalId }: { goalId: string }): React.JSX.Element {
                 </div>
               ) : null}
               {state.planStatus === 'accepted' && !state.draft ? (
-                <div className="plan-accepted">
-                  Plan accepted.{' '}
+                <p className="plan-accepted">
+                  Plan accepted ·{' '}
                   <button
                     type="button"
                     className="link"
                     onClick={() => navigate({ page: 'goal', goalId })}
                   >
-                    Go to the goal&apos;s lessons
+                    View lessons
                   </button>
-                </div>
+                </p>
               ) : null}
             </div>
           </div>
@@ -278,23 +285,36 @@ function PlanItemView({
   }
 }
 
-const VISIBLE_ACTIVITY = 4
-
+/**
+ * The planner's research steps. Finished groups fold into one "N steps" line; a live group
+ * shows only what's happening now.
+ */
 function ActivityGroup({ items, live }: { items: PlanItem[]; live: boolean }): React.JSX.Element {
   const [expanded, setExpanded] = useState(false)
-  const hidden = expanded ? 0 : Math.max(0, items.length - VISIBLE_ACTIVITY)
+  if (live && !expanded) {
+    return (
+      <div className="plan-activity plan-activity--live">
+        <div className="plan-activity__line">{items[items.length - 1].content}</div>
+      </div>
+    )
+  }
   return (
-    <div className={`plan-activity${live ? ' plan-activity--live' : ''}`}>
-      {hidden ? (
-        <button type="button" className="plan-activity__more" onClick={() => setExpanded(true)}>
-          {hidden} earlier step{hidden === 1 ? '' : 's'}
-        </button>
-      ) : null}
-      {items.slice(hidden).map((i) => (
-        <div key={i.id} className="plan-activity__line">
-          {i.content}
-        </div>
-      ))}
+    <div className="plan-activity">
+      <button
+        type="button"
+        className="plan-activity__toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((e) => !e)}
+      >
+        {items.length} step{items.length === 1 ? '' : 's'}
+      </button>
+      {expanded
+        ? items.map((i) => (
+            <div key={i.id} className="plan-activity__line">
+              {i.content}
+            </div>
+          ))
+        : null}
     </div>
   )
 }

@@ -127,6 +127,11 @@ export function SearchPalette({
               <h3>{LABELS.get(g.kind)}</h3>
               {g.results.map((r) => {
                 const i = index++
+                const parts = snippetParts(r.snippet)
+                // A snippet that is just the title again adds nothing.
+                const plain = parts.map((p) => p.text).join('')
+                const showSnippet =
+                  plain.trim().toLowerCase() !== (r.title ?? '').trim().toLowerCase()
                 return (
                   <div
                     key={`${r.kind}:${r.id}`}
@@ -142,11 +147,13 @@ export function SearchPalette({
                       {r.title || 'Untitled'}
                       {r.context ? <span className="search-hit__context">{r.context}</span> : null}
                     </div>
-                    <div className="search-hit__snippet">
-                      {snippetParts(r.snippet).map((p, j) =>
-                        p.hit ? <mark key={j}>{p.text}</mark> : <span key={j}>{p.text}</span>
-                      )}
-                    </div>
+                    {showSnippet ? (
+                      <div className="search-hit__snippet">
+                        {parts.map((p, j) =>
+                          p.hit ? <mark key={j}>{p.text}</mark> : <span key={j}>{p.text}</span>
+                        )}
+                      </div>
+                    ) : null}
                   </div>
                 )
               })}

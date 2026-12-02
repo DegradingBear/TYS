@@ -1,4 +1,3 @@
-import { API_MODEL_LABEL } from '../../../shared/chat'
 import { IconButton } from '../components/IconButton'
 import { timeAgo } from '../lib/format'
 import { useAppSettings } from '../settings/appSettings'
@@ -16,7 +15,7 @@ export function ChatPanel({
   onClose: () => void
 }): React.JSX.Element {
   // The provider is an app-wide setting (Settings dialog), not chosen per chat.
-  const { settings, openSettings } = useAppSettings()
+  const { settings } = useAppSettings()
   const provider = settings?.provider ?? 'api'
   const chat = useLessonChat(lessonId)
 
@@ -35,14 +34,6 @@ export function ChatPanel({
         </div>
       ) : null}
       <Composer busy={chat.busy} onSend={chat.send} onStop={chat.stop} />
-      <button
-        type="button"
-        className="chat__footer"
-        onClick={openSettings}
-        title="Change the AI provider in Settings"
-      >
-        {provider === 'api' ? `${API_MODEL_LABEL} · Claude API` : 'Claude Code · your local login'}
-      </button>
     </aside>
   )
 }

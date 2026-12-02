@@ -35,7 +35,7 @@ function useMaterialAction(onChanged: () => void): {
   return { error, run }
 }
 
-/** The goal page's materials section: attached files and pasted text, with descriptions. */
+/** A goal's materials: attached files and pasted text, with descriptions. */
 export function GoalMaterials({
   goal,
   onChanged
@@ -62,16 +62,16 @@ export function GoalMaterials({
   }
 
   return (
-    <section className="section">
-      <div className="section__head">
-        <h2 className="section__title">Materials</h2>
-        <div className="section__actions">
-          <button type="button" className="btn btn--small" onClick={() => setAdding((a) => !a)}>
+    <section className="materials">
+      <div className="materials__head">
+        <h1>Materials</h1>
+        <div className="materials__actions">
+          <button type="button" className="btn" onClick={() => setAdding((a) => !a)}>
             Add text
           </button>
           <button
             type="button"
-            className="btn btn--small"
+            className="btn btn--primary"
             disabled={attaching}
             onClick={() => void attach()}
           >
@@ -79,9 +79,8 @@ export function GoalMaterials({
           </button>
         </div>
       </div>
-      <p className="muted section__hint">
-        Past papers, mark schemes, syllabi or notes. Describe each one so the AI knows what it is
-        and can look things up when planning and writing lessons.
+      <p className="muted materials__hint">
+        Past papers, notes or a syllabus. The planner and lesson writer look things up in them.
       </p>
 
       {skipped.length ? (
@@ -354,16 +353,21 @@ function MaterialRow({
         {m.kind === 'text' ? '¶' : m.mimeType?.startsWith('image/') ? '◩' : '▤'}
       </span>
       <span className="material__text">
-        <span className="material__name">
-          {m.name}
-          {m.description ? <span className="material__desc">{m.description}</span> : null}
+        <span className="material__name">{m.name}</span>
+        <span className="material__detail">
+          {[m.description, materialDetail(m)].filter(Boolean).join(' · ')}
         </span>
-        <span className="material__detail">{materialDetail(m)}</span>
       </span>
-      <button type="button" className="btn btn--small" onClick={startEditing}>
+      {/* Undescribed materials keep a visible prompt; the rest show actions on hover. */}
+      <button
+        type="button"
+        className={m.description ? 'btn btn--small btn--ghost' : 'btn btn--small'}
+        onClick={startEditing}
+      >
         {m.description ? 'Edit' : 'Describe'}
       </button>
       <ConfirmButton
+        className="btn btn--small btn--ghost"
         title="Remove this material?"
         confirmLabel="Remove"
         danger

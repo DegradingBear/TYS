@@ -93,6 +93,11 @@ Never point a test or harness at the real app data folder.
 - Event-driven refreshes ignore stale responses (sequence number or version), so an older
   response can't overwrite newer state.
 - Don't ship UI copy that promises behaviour that isn't wired up.
+- Colours, radii and shadows come from the tokens in `assets/theme.css`; no hex values in
+  component CSS. The accent means "act here / progress" only. Keep to the rules in
+  `docs/ux-plan.md`: no uppercase eyebrow labels, no card unless it's an interaction, one
+  primary button per view, rare actions in ⋯ menus, and no explanatory copy that only helps
+  the first time.
 
 ### Code hygiene
 

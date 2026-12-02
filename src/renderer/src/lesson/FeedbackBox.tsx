@@ -13,7 +13,7 @@ export function FeedbackBox({
   if (state === 'sent') {
     return (
       <div className="feedback feedback--sent">
-        Thanks. The next lessons will take this into account.
+        Thanks. The next lessons will adapt.
         <button type="button" className="link" onClick={onDone}>
           Close
         </button>
@@ -33,17 +33,15 @@ export function FeedbackBox({
         )
       }}
     >
-      <label htmlFor="lesson-feedback">
-        <strong>How was this lesson?</strong> <span className="muted">(optional)</span>
+      <label htmlFor="lesson-feedback" className="feedback__label">
+        How was this lesson?
       </label>
-      <p className="muted feedback__hint">
-        Too fast, too easy, want more examples or practice? The next lessons will adapt.
-      </p>
       <textarea
         id="lesson-feedback"
         rows={3}
         value={text}
         onChange={(e) => setText(e.target.value)}
+        placeholder="Too fast, too easy, more examples… The next lessons adapt."
         maxLength={5000}
         autoFocus
       />

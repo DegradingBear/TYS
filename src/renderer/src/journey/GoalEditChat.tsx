@@ -105,10 +105,10 @@ export function GoalEditChat({
   // While a plan is still being drafted, edits belong in the full plan chat.
   if (state.planStatus === 'planning') {
     return (
-      <section className="goal-edit" aria-label="Change this goal">
-        <h3 className="goal-edit__title">Change this goal</h3>
+      <section className="goal-edit" aria-label="Change this plan">
+        <h3 className="goal-edit__title">Change this plan</h3>
         <p className="muted goal-edit__note">
-          The lesson plan is still being worked out.{' '}
+          The plan isn&apos;t finished yet.{' '}
           <button type="button" className="link" onClick={openPlan}>
             Open the plan chat
           </button>
@@ -117,9 +117,12 @@ export function GoalEditChat({
     )
   }
 
-  const messages = state.items.filter(
-    (i) => (i.kind === 'text' && i.content.trim()) || i.kind === 'choice'
-  )
+  // Only the conversation since the plan was proposed: the planning chatter before it
+  // belongs to the full plan chat.
+  const lastPlan = state.items.map((i) => i.kind).lastIndexOf('plan')
+  const messages = state.items
+    .slice(lastPlan + 1)
+    .filter((i) => (i.kind === 'text' && i.content.trim()) || i.kind === 'choice')
   const hidden = expanded ? 0 : Math.max(0, messages.length - VISIBLE)
   const shown = messages.slice(hidden)
   const openWidgetId = busy ? null : (openWidget(state.items)?.id ?? null)
@@ -131,13 +134,8 @@ export function GoalEditChat({
   const failure = error ?? state.run.error
 
   return (
-    <section className="goal-edit" aria-label="Change this goal">
-      <div className="goal-edit__head">
-        <h3 className="goal-edit__title">Change this goal</h3>
-        <button type="button" className="link goal-edit__full" onClick={openPlan}>
-          Open full plan chat
-        </button>
-      </div>
+    <section className="goal-edit" aria-label="Change this plan">
+      <h3 className="goal-edit__title">Change this plan</h3>
       <div className="goal-edit__scroll" ref={scroller}>
         {hidden ? (
           <button type="button" className="link goal-edit__more" onClick={() => setExpanded(true)}>
@@ -146,7 +144,7 @@ export function GoalEditChat({
         ) : null}
         {!messages.length && !busy ? (
           <p className="muted goal-edit__note">
-            Ask for changes: add a lesson, skip something you know, change the focus.
+            Add a lesson, skip one you already know, or change the focus.
           </p>
         ) : null}
         {shown.map((item) => (
@@ -203,7 +201,7 @@ export function GoalEditChat({
               if (draft.trim()) void send({ text: draft })
             }
           }}
-          placeholder={busy ? 'Making changes…' : 'e.g. “Add a lesson on proofs”'}
+          placeholder={busy ? 'Making changes…' : 'Ask for a change…'}
           aria-label="Ask for a change to this goal"
         />
         {busy ? (
