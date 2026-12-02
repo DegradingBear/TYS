@@ -36,7 +36,7 @@ Local SQLite (`better-sqlite3` + Drizzle ORM), stored as `tyss.db` in the app's 
 (`~/Library/Application Support/tyss` on macOS). Attached files go in `materials/` next to it.
 
 ```
-goals ─┬─ goal_materials     pasted text / attached files for the goal
+goals ─┬─ goal_materials     pasted text / attached files (PDFs etc.), each with a description
        └─ lessons (ordered)  title, objective, content, status, progress, time spent
               └─ chats ── chat_messages
 learner_profile              one app-wide "about me" document
@@ -53,6 +53,26 @@ npm run db:generate   # 2. writes a new drizzle/NNNN_*.sql migration
 ```
 
 Never edit a migration that has been committed; add a new one instead.
+
+### Materials
+
+Each material has a learner-written `description` ("Past paper 2023", "Mark scheme").
+Attached PDFs have their text extracted at attach time with `unpdf` (pure JS); the text is
+stored in `text_content` with pages separated by form feeds (`\f`) and the number of pages in
+`page_count`. If extraction fails the file is still attached, with no text.
+
+`src/main/materials/` gives AI features read-only access to **one goal's** materials:
+
+| Tool               | Input                                                  | Returns                                                           |
+| ------------------ | ------------------------------------------------------ | ----------------------------------------------------------------- |
+| `list_materials`   | none                                                   | id, name, description, type, page count, whether text is readable |
+| `search_materials` | `query`, optional `limit`                              | matching ids with a snippet (name/description matches rank first) |
+| `read_material`    | `material_id`, optional `pages` (`"2-4"`), `max_chars` | the text, with page labels                                        |
+
+The tools are defined once (`tools.ts`) and exposed two ways: `createMaterialsMcpServer(db, goalId)`
+is an in-process MCP server for the Claude Code provider (use with `MATERIALS_MCP_TOOL_NAMES`
+in `allowedTools`), and `materialsApiTools(db, goalId)` returns tools for the Claude API tool
+runner (`executeMaterialsTool` serves manual loops).
 
 ## Markdown renderer (`src/renderer/src/markdown/`)
 

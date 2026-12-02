@@ -606,6 +606,65 @@ h1 {
   font-size: 14px;
   font-weight: 500;
 }
+.material__desc {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+.material--editing {
+  display: block;
+}
+.material__edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.material__edit input {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  font-size: 14px;
+}
+.material__edit-actions {
+  display: flex;
+  gap: 6px;
+}
+.describe {
+  border-color: var(--color-accent);
+}
+.describe__title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 14px;
+}
+.describe__file {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.describe__name {
+  font-size: 13px;
+  font-weight: 500;
+}
+.describe__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.chip--button {
+  border: none;
+  cursor: pointer;
+}
+.chip--button:hover {
+  color: var(--color-fg);
+}
 .material__detail {
   font-size: 12px;
   color: var(--color-muted);

@@ -116,9 +116,12 @@ function listMaterials(db: Db, goalId: string): MaterialView[] {
       id: m.id,
       kind: m.kind,
       name: m.name,
+      description: m.description,
       preview: m.textContent ? m.textContent.slice(0, PREVIEW_CHARS) : null,
+      hasText: m.textContent !== null && m.textContent.trim() !== '',
       mimeType: m.mimeType,
       sizeBytes: m.sizeBytes,
+      pageCount: m.pageCount,
       createdAt: m.createdAt
     }))
 }
@@ -132,13 +135,20 @@ function nextMaterialPosition(db: Conn, goalId: string): number {
   return (row?.max ?? -1) + 1
 }
 
-export function addTextMaterial(db: Conn, goalId: string, name: string, text: string): string {
+export function addTextMaterial(
+  db: Conn,
+  goalId: string,
+  name: string,
+  text: string,
+  description = ''
+): string {
   return db
     .insert(goalMaterials)
     .values({
       goalId,
       kind: 'text',
       name,
+      description: description.trim(),
       textContent: text,
       position: nextMaterialPosition(db, goalId)
     })
@@ -155,6 +165,8 @@ export function addFileMaterial(
     mimeType: string | null
     sizeBytes: number
     text: string | null
+    pageCount?: number | null
+    description?: string
   }
 ): string {
   return db
@@ -163,14 +175,30 @@ export function addFileMaterial(
       goalId,
       kind: 'file',
       name: file.name,
+      description: file.description?.trim() ?? '',
       filePath: file.filePath,
       mimeType: file.mimeType,
       sizeBytes: file.sizeBytes,
+      pageCount: file.pageCount ?? null,
       textContent: file.text,
       position: nextMaterialPosition(db, goalId)
     })
     .returning({ id: goalMaterials.id })
     .get().id
+}
+
+/** Renames a material or changes its description. */
+export function updateMaterial(
+  db: Db,
+  materialId: string,
+  update: { name?: string; description?: string }
+): void {
+  const values: Partial<typeof goalMaterials.$inferInsert> = {}
+  if (update.name !== undefined) values.name = update.name.trim()
+  if (update.description !== undefined) values.description = update.description.trim()
+  if (Object.keys(values).length) {
+    db.update(goalMaterials).set(values).where(eq(goalMaterials.id, materialId)).run()
+  }
 }
 
 /** Removes a material. Returns its file path (relative to the materials folder), if any. */

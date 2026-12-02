@@ -74,11 +74,15 @@ export const goalMaterials = sqliteTable(
     kind: text('kind', { enum: MATERIAL_KINDS }).notNull(),
     /** Display name: the file name, or a short label for pasted text. */
     name: text('name').notNull(),
+    /** What the material is, in the learner's words, e.g. "Past paper 2023", "Mark scheme". */
+    description: text('description').notNull().default(''),
     /** The pasted text, or text extracted from the file (null until extracted). */
     textContent: text('text_content'),
     filePath: text('file_path'),
     mimeType: text('mime_type'),
     sizeBytes: integer('size_bytes'),
+    /** PDFs: number of pages. In `textContent`, pages are separated by form feeds ("\f"). */
+    pageCount: integer('page_count'),
     position: integer('position').notNull(),
     createdAt: createdAt()
   },

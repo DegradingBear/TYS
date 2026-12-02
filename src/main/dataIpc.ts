@@ -1,30 +1,21 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
-import { copyFileSync, readFileSync, rmSync, statSync } from 'fs'
-import { basename, extname, join } from 'path'
-import type { GoalUpdate, LessonProgress, NewGoalInput } from '../shared/data'
+import { rmSync } from 'fs'
+import { basename, join } from 'path'
+import type {
+  AttachedFile,
+  GoalUpdate,
+  LessonProgress,
+  MaterialUpdate,
+  NewGoalInput
+} from '../shared/data'
 import { SAMPLE_GOAL, SAMPLE_LESSONS } from '../shared/sampleGoal'
 import { getDb, materialsDir } from './db'
 import * as repo from './db/repo'
+import { attachFiles, MIME } from './materials/attach'
 
 const GOAL_STATUSES = new Set(['active', 'completed', 'archived'])
 const PROGRESS = new Set(['not_started', 'in_progress', 'completed'])
 const MAX_TEXT = 1_000_000
-const MAX_FILE_BYTES = 50 * 1024 * 1024
-const TEXT_EXTENSIONS = new Set(['.txt', '.md', '.markdown', '.csv', '.tex', '.json'])
-const MIME: Record<string, string> = {
-  '.pdf': 'application/pdf',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.txt': 'text/plain',
-  '.md': 'text/markdown',
-  '.markdown': 'text/markdown',
-  '.csv': 'text/csv',
-  '.tex': 'application/x-tex',
-  '.json': 'application/json'
-}
 
 const str = (v: unknown, max = MAX_TEXT): string => {
   if (typeof v !== 'string' || v.length > max) throw new Error('Invalid input')
@@ -77,11 +68,20 @@ export function registerDataIpc(): void {
   })
 
   // materials
-  ipcMain.handle('materials:addText', (_e, goalId: unknown, name: unknown, text: unknown) =>
-    repo.addTextMaterial(db(), str(goalId), nonEmpty(name, 200), nonEmpty(text))
+  ipcMain.handle(
+    'materials:addText',
+    (_e, goalId: unknown, name: unknown, text: unknown, description: unknown) =>
+      repo.addTextMaterial(
+        db(),
+        str(goalId),
+        nonEmpty(name, 200),
+        nonEmpty(text),
+        description === undefined ? '' : str(description, 500)
+      )
   )
-  ipcMain.handle('materials:addFiles', async (e, goalId: unknown) => {
+  ipcMain.handle('materials:addFiles', async (e, goalId: unknown): Promise<AttachedFile[]> => {
     const id = str(goalId)
+    if (!repo.getGoal(db(), id)) throw new Error('Goal not found')
     const win = BrowserWindow.fromWebContents(e.sender)
     const opts: Electron.OpenDialogOptions = {
       title: 'Attach files to this goal',
@@ -92,25 +92,14 @@ export function registerDataIpc(): void {
       ]
     }
     const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
-    if (res.canceled) return 0
-    let added = 0
-    for (const src of res.filePaths) {
-      const size = statSync(src).size
-      if (size > MAX_FILE_BYTES) continue
-      const ext = extname(src).toLowerCase()
-      const stored = `${crypto.randomUUID()}${ext}`
-      copyFileSync(src, join(materialsDir(), stored))
-      repo.addFileMaterial(db(), id, {
-        name: basename(src),
-        filePath: stored,
-        mimeType: MIME[ext] ?? null,
-        sizeBytes: size,
-        // Plain-text files are readable right away; PDFs/images get text extracted later.
-        text: TEXT_EXTENSIONS.has(ext) ? readFileSync(src, 'utf8').slice(0, MAX_TEXT) : null
-      })
-      added++
-    }
-    return added
+    if (res.canceled) return []
+    return attachFiles(db(), id, res.filePaths, materialsDir())
+  })
+  ipcMain.handle('materials:update', (_e, id: unknown, update: MaterialUpdate) => {
+    const u: MaterialUpdate = {}
+    if (update?.name !== undefined) u.name = nonEmpty(update.name, 200)
+    if (update?.description !== undefined) u.description = str(update.description, 500)
+    repo.updateMaterial(db(), str(id), u)
   })
   ipcMain.handle('materials:remove', (_e, id: unknown) => {
     const file = repo.removeMaterial(db(), str(id))

@@ -21,10 +21,15 @@ export interface MaterialView {
   id: string
   kind: 'text' | 'file'
   name: string
+  /** What the material is, e.g. "Past paper 2023". */
+  description: string
   /** First few hundred characters of the text, if any. */
   preview: string | null
+  /** Text is available to the AI (pasted, or extracted from the file). */
+  hasText: boolean
   mimeType: string | null
   sizeBytes: number | null
+  pageCount: number | null
   createdAt: number
 }
 
@@ -74,6 +79,19 @@ export interface NewGoalInput {
   description: string
   /** Optional pasted text (example questions, notes) saved as a text material. */
   notes?: string
+}
+
+export interface MaterialUpdate {
+  name?: string
+  description?: string
+}
+
+/** A file just attached, for the follow-up "describe these files" step. */
+export interface AttachedFile {
+  id: string
+  name: string
+  pageCount: number | null
+  hasText: boolean
 }
 
 export interface GoalUpdate {
