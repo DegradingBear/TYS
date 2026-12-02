@@ -137,3 +137,39 @@ describe('raw HTML and safety', () => {
     expect(html).not.toContain('<del>')
   })
 })
+
+describe('code highlighting', () => {
+  it('highlights a fenced block in a registered language and labels it', () => {
+    const html = render('```ts\nconst x: number = 1\n```')
+    expect(html).toContain('class="hljs-keyword"')
+    expect(html).toContain('<span class="md-code-lang">ts</span>')
+    expect(html).toContain('md-code-copy')
+  })
+
+  it('leaves unlabelled and unknown languages plain', () => {
+    for (const src of ['```\nconst x = 1\n```', '```nosuchlang\nconst x = 1\n```']) {
+      expect(render(src)).not.toContain('hljs-')
+    }
+  })
+
+  it('does not highlight inline code', () => {
+    expect(render('Use `const x = 1` here')).toContain('<code>const x = 1</code>')
+  })
+
+  it('renders math blocks with KaTeX, not the highlighter', () => {
+    const html = render('```math\nx^2\n```')
+    expect(countKatex(html)).toBe(1)
+    expect(html).not.toContain('hljs')
+  })
+
+  it('handles an unclosed fence (mid-stream) without throwing', () => {
+    const html = renderToStaticMarkup(<Markdown content={'Text\n\n```python\ndef f('} streaming />)
+    expect(html).toContain('hljs-keyword')
+  })
+
+  it('highlights text the sanitizer let through, without reviving HTML', () => {
+    const html = render('```html\n<script>alert(1)</script>\n```')
+    expect(html).not.toContain('<script>')
+    expect(html).toContain('hljs-tag')
+  })
+})

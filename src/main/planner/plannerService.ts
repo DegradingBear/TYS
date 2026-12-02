@@ -72,6 +72,18 @@ export function recordReply(goalId: string, reply: z.infer<typeof Reply>): void 
   })
 }
 
+/**
+ * A goal without a planning conversation yet gets one: planning from scratch, or, if it
+ * already has lessons (made before planning existed, or the sample), editing them.
+ */
+function startConversation(goalId: string): void {
+  const db = getDb()
+  const goal = repo.getGoal(db, goalId)!
+  if (goal.planStatus === 'none') {
+    plan.setPlanStatus(db, goalId, goal.lessonCount ? 'accepted' : 'planning')
+  }
+}
+
 export function registerPlannerIpc(): void {
   // Runs left 'running' when the app last quit were cut off.
   plan.markInterruptedRuns(getDb())
@@ -82,8 +94,7 @@ export function registerPlannerIpc(): void {
   handle('plan:send', z.tuple([GoalId, Reply]), ([goalId, reply]) => {
     const id = idleGoal(goalId)
     recordReply(id, reply)
-    const db = getDb()
-    if (repo.getGoal(db, id)!.planStatus === 'none') plan.setPlanStatus(db, id, 'planning')
+    startConversation(id)
     void runPlanner(id)
   })
 
@@ -106,7 +117,8 @@ export function registerPlannerIpc(): void {
     const id = idleGoal(goalId)
     const db = getDb()
     const goal = repo.getGoal(db, id)!
-    if (!plan.listPlanItems(db, id).length) {
+    // A goal that already has lessons (e.g. the sample) goes straight to editing them.
+    if (!plan.listPlanItems(db, id).length && !goal.lessonCount) {
       plan.appendPlanItem(db, id, {
         role: 'user',
         kind: 'text',
@@ -118,7 +130,7 @@ export function registerPlannerIpc(): void {
         content: renderPrompt('planner/intake.md')
       })
     }
-    if (goal.planStatus === 'none') plan.setPlanStatus(db, id, 'planning')
+    startConversation(id)
   })
 
   handle('goals:createFromPrompt', z.tuple([NewGoal]), ([{ prompt, filePaths }]) =>

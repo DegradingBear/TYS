@@ -359,6 +359,182 @@ export function acceptPlan(db: Db, goalId: string): number {
   })
 }
 
+// ---------- editing an accepted plan ----------
+//
+// After a plan is accepted the planner edits lessons directly (the goal-edit chat). The
+// rules below are enforced here, not just in the prompt: lessons the learner has started
+// or finished are never removed or re-briefed, and re-briefing a lesson that was already
+// written sends it back to "planned" so it gets rewritten.
+
+export interface PlanLessonView {
+  id: string
+  position: number
+  title: string
+  status: 'planned' | 'ready'
+  progress: 'not_started' | 'in_progress' | 'completed'
+  spec: LessonSpec
+}
+
+/** The brief to show for a lesson; lessons made before specs existed get one from their title. */
+function specOf(row: { title: string; objective: string; spec: string | null }): LessonSpec {
+  if (row.spec) return JSON.parse(row.spec) as LessonSpec
+  return {
+    title: row.title,
+    goal: row.objective,
+    prerequisites: [],
+    topics: [],
+    objectives: row.objective ? [row.objective] : [],
+    materials: [],
+    sources: []
+  }
+}
+
+const planLessonColumns = {
+  id: lessons.id,
+  position: lessons.position,
+  title: lessons.title,
+  objective: lessons.objective,
+  status: lessons.status,
+  progress: lessons.progress,
+  spec: lessons.spec
+}
+
+/** A goal's lessons in order, with their briefs (no lesson content). */
+export function listPlanLessons(db: Conn, goalId: string): PlanLessonView[] {
+  return db
+    .select(planLessonColumns)
+    .from(lessons)
+    .where(eq(lessons.goalId, goalId))
+    .orderBy(asc(lessons.position))
+    .all()
+    .map((r) => ({
+      id: r.id,
+      position: r.position,
+      title: r.title,
+      status: r.status,
+      progress: r.progress,
+      spec: specOf(r)
+    }))
+}
+
+function planLesson(db: Conn, goalId: string, lessonId: string): PlanLessonView {
+  const lesson = listPlanLessons(db, goalId).find((l) => l.id === lessonId)
+  if (!lesson) throw new Error(`No lesson with id ${lessonId} in this goal.`)
+  return lesson
+}
+
+export function setGoalDescription(db: Conn, goalId: string, description: string): void {
+  db.update(goals).set({ description: description.trim() }).where(eq(goals.id, goalId)).run()
+}
+
+/** Inserts a planned lesson at `position` (0-based; default: the end), shifting later ones down. */
+export function addPlannedLesson(
+  db: Db,
+  goalId: string,
+  spec: LessonSpec,
+  position?: number
+): string {
+  return db.transaction((tx) => {
+    const n = listPlanLessons(tx, goalId).length
+    const at = Math.max(0, Math.min(position ?? n, n))
+    tx.update(lessons)
+      .set({ position: sql`${lessons.position} + 1` })
+      .where(and(eq(lessons.goalId, goalId), sql`${lessons.position} >= ${at}`))
+      .run()
+    return tx
+      .insert(lessons)
+      .values({
+        goalId,
+        position: at,
+        title: spec.title.trim(),
+        objective: spec.objectives[0] ?? spec.goal,
+        status: 'planned',
+        spec: JSON.stringify(spec)
+      })
+      .returning({ id: lessons.id })
+      .get().id
+  })
+}
+
+/**
+ * Changes a lesson's title and/or brief. A started or finished lesson may only be renamed.
+ * Changing the brief of a lesson that was already written (but not started) clears its
+ * content so it gets rewritten. Returns whether that happened.
+ */
+export function updatePlannedLesson(
+  db: Db,
+  goalId: string,
+  lessonId: string,
+  patch: Partial<LessonSpec>
+): { rewritten: boolean } {
+  return db.transaction((tx) => {
+    const lesson = planLesson(tx, goalId, lessonId)
+    const briefChanged = Object.entries(patch).some(
+      ([key, value]) => key !== 'title' && value !== undefined
+    )
+    if (briefChanged && lesson.progress !== 'not_started') {
+      throw new Error(
+        `"${lesson.title}" is ${lesson.progress === 'completed' ? 'completed' : 'in progress'}: only its title can be changed.`
+      )
+    }
+    const spec: LessonSpec = { ...lesson.spec, ...stripUndefined(patch) }
+    const rewritten = briefChanged && lesson.status === 'ready'
+    tx.update(lessons)
+      .set({
+        title: spec.title.trim(),
+        objective: spec.objectives[0] ?? spec.goal,
+        spec: JSON.stringify(spec),
+        ...(rewritten
+          ? {
+              status: 'planned' as const,
+              contentMarkdown: null,
+              generatedWith: null,
+              generatedAt: null
+            }
+          : {})
+      })
+      .where(eq(lessons.id, lessonId))
+      .run()
+    return { rewritten }
+  })
+}
+
+/** Removes a lesson the learner hasn't started, closing the gap in positions. */
+export function removePlannedLesson(db: Db, goalId: string, lessonId: string): void {
+  db.transaction((tx) => {
+    const lesson = planLesson(tx, goalId, lessonId)
+    if (lesson.progress !== 'not_started') {
+      throw new Error(`"${lesson.title}" has been started, so it can't be removed.`)
+    }
+    tx.delete(lessons).where(eq(lessons.id, lessonId)).run()
+    tx.update(lessons)
+      .set({ position: sql`${lessons.position} - 1` })
+      .where(and(eq(lessons.goalId, goalId), sql`${lessons.position} > ${lesson.position}`))
+      .run()
+  })
+}
+
+/** Moves a lesson to `position` (0-based, clamped), keeping positions contiguous. */
+export function movePlanLesson(db: Db, goalId: string, lessonId: string, position: number): void {
+  db.transaction((tx) => {
+    const all = listPlanLessons(tx, goalId)
+    const from = all.findIndex((l) => l.id === lessonId)
+    if (from < 0) throw new Error(`No lesson with id ${lessonId} in this goal.`)
+    const to = Math.max(0, Math.min(position, all.length - 1))
+    const order = all.map((l) => l.id)
+    order.splice(to, 0, ...order.splice(from, 1))
+    order.forEach((id, i) => {
+      if (all.find((l) => l.id === id)!.position !== i) {
+        tx.update(lessons).set({ position: i }).where(eq(lessons.id, id)).run()
+      }
+    })
+  })
+}
+
+function stripUndefined<T extends object>(o: T): Partial<T> {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>
+}
+
 // ---------- lesson feedback ----------
 
 export function addLessonFeedback(db: Conn, lessonId: string, content: string): string {

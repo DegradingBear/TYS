@@ -39,7 +39,7 @@ export async function runPlanner(goalId: string): Promise<void> {
   )
 
   try {
-    const { system, input } = buildPlannerTurn(db, goalId)
+    const { system, input, stage } = buildPlannerTurn(db, goalId)
     const { provider } = await getSettingsView()
     const result = await runAgent({
       provider,
@@ -47,7 +47,10 @@ export async function runPlanner(goalId: string): Promise<void> {
       // The planner gets the whole situation as one message each turn, so both providers
       // see the same thing and nothing depends on a provider-side session.
       history: [{ role: 'user', content: input }],
-      tools: [...plannerTools(db, goalId, changed), ...materialsAgentTools(db, goalId)],
+      tools: [
+        ...plannerTools(db, goalId, changed, stage === 5 ? 'edit' : 'plan'),
+        ...materialsAgentTools(db, goalId)
+      ],
       web: true,
       // Plan quality matters more than speed here.
       effort: 'high',

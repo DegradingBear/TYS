@@ -5,10 +5,13 @@ import icon from '../../resources/icon.png?asset'
 import { registerChatIpc } from './tutor/chatService'
 import { registerDataIpc } from './dataIpc'
 import { registerFeedbackIpc } from './feedback'
+import { registerLessonWriterIpc } from './lessonWriter/ipc'
 import { registerPlannerIpc } from './planner/plannerService'
 import { setPromptsRoot } from './prompts'
 import { closeDb, getDb } from './db'
 import { registerSettingsIpc } from './settings'
+import { registerSearchIpc } from './search/searchIpc'
+import { loadWindowState, trackWindowState } from './windowState'
 
 const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 
@@ -22,9 +25,11 @@ function openExternalSafely(url: string): void {
 }
 
 function createWindow(): void {
+  const saved = loadWindowState()
   const mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
+    ...saved?.bounds,
     minWidth: 640,
     minHeight: 480,
     show: false,
@@ -40,8 +45,10 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => {
+    if (saved?.maximized) mainWindow.maximize()
     mainWindow.show()
   })
+  trackWindowState(mainWindow)
 
   // Links in tutor messages open in the system browser, never inside the app.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -92,6 +99,8 @@ app.whenReady().then(() => {
   registerChatIpc()
   registerPlannerIpc()
   registerFeedbackIpc()
+  registerLessonWriterIpc()
+  registerSearchIpc()
   createWindow()
 
   app.on('activate', function () {

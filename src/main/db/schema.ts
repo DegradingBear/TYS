@@ -136,6 +136,18 @@ export const lessons = sqliteTable(
     generatedAt: integer('generated_at'),
     /** The planner's brief for this lesson (JSON LessonSpec): goal, prerequisites, topics… */
     spec: text('spec'),
+    /**
+     * Outcome of the latest lesson-writer run, like goals.plan_run_state: 'running' left
+     * over at startup = interrupted. Checked in code.
+     */
+    writeState: text('write_state', { enum: PLAN_RUN_STATES }).notNull().default('idle'),
+    /** Error message of the latest write, when it failed. */
+    writeError: text('write_error'),
+    /**
+     * The lesson text streamed so far, saved every few seconds while writing so a reopened
+     * page (or one after a restart) can show it. Never shown as the lesson; cleared on success.
+     */
+    writeDraft: text('write_draft'),
     // progress
     progress: text('progress', { enum: LESSON_PROGRESS }).notNull().default('not_started'),
     lastOpenedAt: integer('last_opened_at'),

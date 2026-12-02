@@ -2,7 +2,10 @@
 
 Stage: {{stage}}
 
-## The learner's request
+## The goal
+
+Title: {{goal_title}}
+
 {{goal_request}}
 
 ## About the learner (app-wide profile)
@@ -19,3 +22,6 @@ Stage: {{stage}}
 
 ## Current draft plan
 {{draft_plan}}
+
+## Current lessons (live)
+{{lessons}}

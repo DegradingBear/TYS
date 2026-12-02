@@ -15,6 +15,7 @@ const lesson = (position: number, p: Partial<LessonSummary> = {}): LessonSummary
   progress: 'not_started',
   lastOpenedAt: null,
   timeSpentSeconds: 0,
+  writeState: 'idle',
   completedAt: null,
   ...p
 })

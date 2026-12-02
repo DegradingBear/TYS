@@ -3,6 +3,8 @@ import { useNav, type Route } from '../nav'
 import { useAppSettings } from '../settings/appSettings'
 import { GearIcon } from '../chat/icons'
 import { IconButton } from './IconButton'
+import { useOpenSearch } from '../search/searchContext'
+import { SearchIcon } from '../search/SearchIcon'
 
 export interface Crumb {
   label: string
@@ -19,6 +21,7 @@ export function TopBar({
 }): React.JSX.Element {
   const { navigate } = useNav()
   const { openSettings } = useAppSettings()
+  const openSearch = useOpenSearch()
   return (
     <header className="topbar">
       <nav className="topbar__crumbs" aria-label="Breadcrumb">
@@ -37,6 +40,9 @@ export function TopBar({
       </nav>
       <div className="topbar__actions">
         {children}
+        <IconButton label="Search" shortcut="⌘K" onClick={openSearch}>
+          <SearchIcon />
+        </IconButton>
         <IconButton label="Settings" shortcut="⌘," onClick={openSettings}>
           <GearIcon />
         </IconButton>

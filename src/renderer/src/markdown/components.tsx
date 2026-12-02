@@ -1,6 +1,7 @@
 import type { ComponentProps, ComponentType } from 'react'
 import type { Components } from 'react-markdown'
 import type { CustomTagName } from './customTags'
+import { CodeBlock } from './CodeBlock'
 import { Answer, Callout, Hint, MdLink, MdTable, Term, type CustomTagProps } from './TutorTags'
 
 /**
@@ -24,7 +25,8 @@ export function createMarkdownComponents(idPrefix: string): Components {
     a: (props: Omit<ComponentProps<typeof MdLink>, 'idPrefix'>) => (
       <MdLink {...props} idPrefix={idPrefix} />
     ),
-    table: MdTable
+    table: MdTable,
+    pre: CodeBlock
   }
   // react-markdown's Components type only lists intrinsic HTML elements; the custom tags
   // are rendered the same way (by tag name), so this one assertion widens the key set.

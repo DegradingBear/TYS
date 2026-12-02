@@ -70,7 +70,8 @@ Never point a test or harness at the real app data folder.
 - Streamed output must be consistent with what is saved: a retried or abandoned step must not
   leave duplicated text on screen or in the database.
 - Long-running agent work stores its outcome (running/done/error/interrupted) so the UI can
-  offer Resume/Retry after an error or an app restart (see `goals.plan_run_state`; runs left
+  offer Resume/Retry after an error or an app restart (see `goals.plan_run_state` and
+  `lessons.write_state`; runs left
   `running` at startup become `interrupted`). Save streamed text as it grows, not only at the end.
 - When using API features that change response shapes (server-side fallbacks, `pause_turn`,
   server tools), handle every shape the SDK documents and cover it with a test using a fake
@@ -81,9 +82,10 @@ Never point a test or harness at the real app data folder.
 
 - Model output is rendered through `<Markdown>`, which sanitizes HTML before KaTeX. Keep the
   order raw → sanitize → trusted renderers; nothing after the sanitizer may turn text into HTML.
-- Markdown preprocessing is regex-based for now: any regex must not cross blank lines and needs
-  tests for blockquotes, lists, tables, code (fenced and indented) and escaped characters. Prefer
-  a remark/rehype plugin for new transforms.
+- Markdown preprocessing (`preprocess.ts`) locates code, math and HTML with the real remark
+  parser and only rewrites text outside them; don't reintroduce regex guesses about where code
+  is. New cases need tests for blockquotes, lists, tables, code (fenced and indented) and
+  escaped characters. Prefer a remark/rehype plugin for new transforms.
 - Pass `streaming` to `<Markdown>` for text that is still arriving, so it isn't fully re-rendered
   on every token.
 - Async actions block re-entry while pending (disable the button) and only close forms or

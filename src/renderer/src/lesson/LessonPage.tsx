@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Markdown } from '../markdown/Markdown'
 import { ChatPanel } from '../chat/ChatPanel'
 import { ChatIcon } from '../chat/icons'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { TopBar } from '../components/TopBar'
 import { useLoad } from '../lib/useLoad'
 import { useNav } from '../nav'
 import { FeedbackBox } from './FeedbackBox'
+import { LessonWriting } from './LessonWriting'
 import { useStudyTimer } from './useStudyTimer'
 
 const CHAT_OPEN_KEY = 'tyss.chatOpen'
@@ -56,16 +58,43 @@ export function LessonPage({ lessonId }: { lessonId: string }): React.JSX.Elemen
 
   const lessons = goal.data?.lessons ?? []
   const index = lessons.findIndex((x) => x.id === lessonId)
-  const next = index >= 0 ? lessons.slice(index + 1).find((x) => x.status === 'ready') : undefined
+  // Planned lessons are written when opened, so "Next" can point at one.
+  const next = index >= 0 ? lessons[index + 1] : undefined
   const completed = l?.progress === 'completed'
+  const position = index >= 0 ? `Lesson ${index + 1} of ${lessons.length}` : null
 
   const [askFeedback, setAskFeedback] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
   const toggleComplete = async (): Promise<void> => {
-    if (!l) return
-    await window.api.lessons.setProgress(lessonId, completed ? 'in_progress' : 'completed')
-    setAskFeedback(!completed)
+    if (!l || busy) return
+    setBusy(true)
+    try {
+      await window.api.lessons.setProgress(lessonId, completed ? 'in_progress' : 'completed')
+      // Write the next lesson in the background so it's ready when the learner gets there.
+      if (!completed && next && next.status === 'planned') void window.api.lessons.write(next.id)
+      setAskFeedback(!completed)
+      lesson.reload()
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const [confirmRewrite, setConfirmRewrite] = useState(false)
+  const rewrite = async (): Promise<void> => {
+    await window.api.lessons.rewrite(lessonId)
+    setConfirmRewrite(false)
     lesson.reload()
   }
+
+  const reloadLesson = lesson.reload
+  const reloadGoal = goal.reload
+  const written = useCallback(() => {
+    reloadLesson()
+    reloadGoal()
+  }, [reloadLesson, reloadGoal])
 
   return (
     <div className={`lesson-layout${chatOpen ? ' lesson-layout--chat-open' : ''}`}>
@@ -93,11 +122,7 @@ export function LessonPage({ lessonId }: { lessonId: string }): React.JSX.Elemen
           {lesson.error ? <p className="form__error">{lesson.error}</p> : null}
           {l?.contentMarkdown ? (
             <article className="lesson__content">
-              {index >= 0 ? (
-                <p className="lesson__position">
-                  Lesson {index + 1} of {lessons.length}
-                </p>
-              ) : null}
+              {position ? <p className="lesson__position">{position}</p> : null}
               <Markdown content={l.contentMarkdown} />
               <footer className="lesson__footer">
                 <button
@@ -116,16 +141,39 @@ export function LessonPage({ lessonId }: { lessonId: string }): React.JSX.Elemen
                     Next: {next.title} →
                   </button>
                 ) : null}
+                <button
+                  type="button"
+                  className="btn btn--small lesson-rewrite"
+                  disabled={busy}
+                  onClick={() => setConfirmRewrite(true)}
+                  title="Discard this lesson and write it again"
+                >
+                  Rewrite lesson
+                </button>
               </footer>
+              {actionError ? <p className="form__error">{actionError}</p> : null}
               {askFeedback ? (
                 <FeedbackBox lessonId={lessonId} onDone={() => setAskFeedback(false)} />
               ) : null}
             </article>
           ) : l ? (
-            <p className="muted lesson__content">This lesson hasn&apos;t been written yet.</p>
+            <LessonWriting key={lessonId} lesson={l} position={position} onWritten={written} />
           ) : null}
         </main>
       </div>
+      {confirmRewrite ? (
+        <ConfirmDialog
+          title="Rewrite this lesson?"
+          confirmLabel="Rewrite"
+          onConfirm={rewrite}
+          onClose={() => setConfirmRewrite(false)}
+        >
+          <p>
+            The current text is discarded and the lesson is written again, taking into account any
+            feedback you&apos;ve left. Your progress and tutor chats are kept.
+          </p>
+        </ConfirmDialog>
+      ) : null}
       {/* Kept mounted while hidden so an in-progress reply keeps streaming. */}
       {l?.contentMarkdown ? (
         <div className="lesson-layout__chat" hidden={!chatOpen}>

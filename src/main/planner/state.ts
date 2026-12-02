@@ -4,15 +4,20 @@
 import { buildConceptTree, type ConceptTreeNode } from '../../shared/conceptTree'
 import type { ConceptView, LessonSpec, PlanItem } from '../../shared/plan'
 import type { MaterialView } from '../../shared/data'
+import type { PlanLessonView } from '../db/planRepo'
 
 /** How many materials to list by name in the planner's state; the rest are searchable. */
 const MATERIALS_LISTED = 30
 
-export type PlanStage = 1 | 2 | 4
+export type PlanStage = 1 | 2 | 4 | 5
 
-/** Which stage of the process the planner is in, from what has happened so far. */
-export function planStage(items: PlanItem[], hasDraft: boolean): PlanStage {
+/**
+ * Which stage of the process the planner is in, from what has happened so far. Once a
+ * plan is accepted (and no new draft is pending) the planner edits the goal directly.
+ */
+export function planStage(items: PlanItem[], hasDraft: boolean, accepted = false): PlanStage {
   if (hasDraft) return 4
+  if (accepted) return 5
   const picked = items.some((i) => i.kind === 'spectrum' && i.data.selected !== undefined)
   return picked ? 2 : 1
 }
@@ -20,7 +25,8 @@ export function planStage(items: PlanItem[], hasDraft: boolean): PlanStage {
 export const STAGE_TEXT: Record<PlanStage, string> = {
   1: 'Stage 1: find the starting point. Answer anything the learner asked, then offer the starting-point spectrum (or offer it again if their reply changes the picture).',
   2: 'Stage 2 then 3: the learner has chosen a starting point. Build the concept map working backwards from the goal (continue from the map below if one exists), then group it into lessons and propose the plan.',
-  4: 'Stage 4: a plan has been proposed. Respond to the learner: revise the map and propose the full revised plan if they want changes, or just answer if they asked a question.'
+  4: 'Stage 4: a plan has been proposed. Respond to the learner: revise the map and propose the full revised plan if they want changes, or just answer if they asked a question.',
+  5: 'Stage 5: edit the goal. The plan was accepted and the lessons below are live. Respond to the learner’s latest message by editing the goal and lessons directly with the edit tools (smallest change that does what they asked), or just answer if they asked a question.'
 }
 
 export function renderConversation(items: PlanItem[]): string {
@@ -90,4 +96,32 @@ export function renderMaterials(materials: MaterialView[]): string {
 
 export function renderDraft(draft: LessonSpec[] | null): string {
   return draft ? JSON.stringify(draft, null, 2) : '(none yet)'
+}
+
+const PROGRESS_TEXT: Record<PlanLessonView['progress'], string> = {
+  not_started: 'not started',
+  in_progress: 'IN PROGRESS: only the title can change',
+  completed: 'COMPLETED: only the title can change'
+}
+
+/** The goal's current lessons with ids and briefs, for editing (stage 5). */
+export function renderLessons(lessons: PlanLessonView[]): string {
+  if (!lessons.length) return '(none yet)'
+  return lessons
+    .map((l, i) => {
+      const status = l.status === 'ready' ? 'written' : 'not written yet'
+      const brief = [
+        l.spec.goal ? `Goal: ${clip(l.spec.goal, 200)}` : null,
+        l.spec.topics.length ? `Topics: ${l.spec.topics.join('; ')}` : null
+      ].filter(Boolean)
+      return [
+        `${i + 1}. ${l.title} (id ${l.id}; ${status}; ${PROGRESS_TEXT[l.progress]})`,
+        ...brief.map((b) => `   ${b}`)
+      ].join('\n')
+    })
+    .join('\n')
+}
+
+function clip(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }

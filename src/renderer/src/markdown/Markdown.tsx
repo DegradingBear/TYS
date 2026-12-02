@@ -1,7 +1,5 @@
 import { memo, useId, useMemo } from 'react'
 import ReactMarkdown, { type Options } from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import remarkMath from 'remark-math'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import rehypeKatex from 'rehype-katex'
@@ -11,12 +9,8 @@ import { useThrottled } from '../lib/useThrottled'
 import { preprocessMarkdown } from './preprocess'
 import { sanitizeSchema } from './sanitizeSchema'
 import { createMarkdownComponents } from './components'
-
-const remarkPlugins: Options['remarkPlugins'] = [
-  // singleTilde off so "~5 minutes" isn't struck through
-  [remarkGfm, { singleTilde: false }],
-  remarkMath
-]
+import { rehypeHighlightCode } from './highlight'
+import { remarkPlugins } from './remarkStack'
 
 // The sanitizer adds the id prefix itself (per message), so remark-rehype must not add its own.
 const remarkRehypeOptions: Options['remarkRehypeOptions'] = { clobberPrefix: '' }
@@ -43,12 +37,14 @@ export const Markdown = memo(function Markdown({ content, className, streaming }
   const shown = useThrottled(content, STREAMING_RENDER_INTERVAL, !!streaming)
   const idPrefix = `md${useId().replace(/[^a-zA-Z0-9]/g, '')}-`
 
-  // Order matters: parse raw HTML → sanitize untrusted HTML → render math with KaTeX.
+  // Order matters: parse raw HTML → sanitize untrusted HTML → trusted renderers (KaTeX,
+  // then syntax highlighting; KaTeX consumes the `math` code blocks first).
   const rehypePlugins = useMemo<Options['rehypePlugins']>(
     () => [
       rehypeRaw,
       [rehypeSanitize, { ...sanitizeSchema, clobberPrefix: idPrefix }],
-      [rehypeKatex, katexOptions]
+      [rehypeKatex, katexOptions],
+      rehypeHighlightCode
     ],
     [idPrefix]
   )

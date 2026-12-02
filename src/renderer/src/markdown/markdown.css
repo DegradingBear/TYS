@@ -10,6 +10,18 @@
   --md-success: #1a7f37;
   --md-warning: #9a6700;
   --md-error: #cf222e;
+  /* Code token colors (GitHub-like), used by the highlight.js classes below. */
+  --md-code-keyword: #cf222e;
+  --md-code-string: #0a3069;
+  --md-code-number: #0550ae;
+  --md-code-comment: #6e7781;
+  --md-code-title: #8250df;
+  --md-code-type: #953800;
+  --md-code-tag: #116329;
+  --md-code-added: #116329;
+  --md-code-added-bg: #dafbe1;
+  --md-code-deleted: #82071e;
+  --md-code-deleted-bg: #ffebe9;
 
   color: var(--md-fg);
   line-height: 1.6;
@@ -26,6 +38,17 @@
     --md-success: #3fb950;
     --md-warning: #d29922;
     --md-error: #f85149;
+    --md-code-keyword: #ff7b72;
+    --md-code-string: #a5d6ff;
+    --md-code-number: #79c0ff;
+    --md-code-comment: #8b949e;
+    --md-code-title: #d2a8ff;
+    --md-code-type: #ffa657;
+    --md-code-tag: #7ee787;
+    --md-code-added: #aff5b4;
+    --md-code-added-bg: #033a16;
+    --md-code-deleted: #ffdcd7;
+    --md-code-deleted-bg: #67060c;
   }
 }
 
@@ -103,6 +126,113 @@
   background: none;
   padding: 0;
   font-size: 0.85em;
+}
+
+/* Fenced code: a header bar (language + copy) on top of the <pre>, one bordered box. */
+.md .md-code {
+  margin: 0 0 0.85em;
+  border: 1px solid var(--md-border);
+  border-radius: 8px;
+  background: var(--md-surface);
+  overflow: hidden;
+}
+.md .md-code > pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding-top: 0.2em;
+}
+.md .md-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.25em 0.5em 0 1em;
+  font-size: 0.75em;
+  color: var(--md-muted);
+}
+.md .md-code-lang {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.md .md-code-copy {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0.1em 0.5em;
+  cursor: pointer;
+}
+.md .md-code-copy:hover,
+.md .md-code-copy:focus-visible {
+  border-color: var(--md-border);
+  color: var(--md-fg);
+}
+
+/* highlight.js token classes (rehype-highlight). */
+.md .hljs-keyword,
+.md .hljs-meta .hljs-keyword,
+.md .hljs-doctag,
+.md .hljs-template-tag,
+.md .hljs-template-variable,
+.md .hljs-variable.language_,
+.md .hljs-selector-tag {
+  color: var(--md-code-keyword);
+}
+.md .hljs-string,
+.md .hljs-regexp,
+.md .hljs-meta .hljs-string {
+  color: var(--md-code-string);
+}
+.md .hljs-number,
+.md .hljs-literal,
+.md .hljs-attr,
+.md .hljs-attribute,
+.md .hljs-symbol,
+.md .hljs-variable,
+.md .hljs-operator,
+.md .hljs-built_in,
+.md .hljs-meta,
+.md .hljs-selector-attr,
+.md .hljs-selector-class,
+.md .hljs-selector-id {
+  color: var(--md-code-number);
+}
+.md .hljs-comment,
+.md .hljs-code,
+.md .hljs-formula {
+  color: var(--md-code-comment);
+  font-style: italic;
+}
+.md .hljs-title,
+.md .hljs-title.function_,
+.md .hljs-section {
+  color: var(--md-code-title);
+}
+.md .hljs-type,
+.md .hljs-title.class_,
+.md .hljs-title.class_.inherited__ {
+  color: var(--md-code-type);
+}
+.md .hljs-name,
+.md .hljs-tag,
+.md .hljs-quote,
+.md .hljs-selector-pseudo {
+  color: var(--md-code-tag);
+}
+.md .hljs-section,
+.md .hljs-strong {
+  font-weight: 600;
+}
+.md .hljs-emphasis {
+  font-style: italic;
+}
+.md .hljs-addition {
+  color: var(--md-code-added);
+  background: var(--md-code-added-bg);
+}
+.md .hljs-deletion {
+  color: var(--md-code-deleted);
+  background: var(--md-code-deleted-bg);
 }
 
 .md .md-table-wrap {

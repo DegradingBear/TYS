@@ -46,7 +46,15 @@ export interface LessonSummary {
   lastOpenedAt: number | null
   timeSpentSeconds: number
   completedAt: number | null
+  /** The lesson writer's latest run on this lesson ('running' while being written). */
+  writeState: LessonWriteState
 }
+
+/**
+ * idle: never written by the writer. running: being written now. done: written. error:
+ * the last write failed (see writeError). interrupted: stopped, or the app quit mid-write.
+ */
+export type LessonWriteState = 'idle' | 'running' | 'done' | 'error' | 'interrupted'
 
 export interface GoalDetail extends GoalSummary {
   materials: MaterialView[]
@@ -57,6 +65,10 @@ export interface LessonDetail extends LessonSummary {
   goalTitle: string
   contentMarkdown: string | null
   generatedWith: string | null
+  /** Why the last write failed, when writeState is 'error'. */
+  writeError: string | null
+  /** Text streamed so far by a write that is running or was interrupted (not the lesson). */
+  writeDraft: string | null
 }
 
 export interface ChatSummary {
@@ -121,3 +133,14 @@ export interface NewLessonInput {
   /** Insert at this position (0-based); defaults to the end. */
   position?: number
 }
+
+/** Progress of the lesson writer on one lesson (sent on the 'lessons:writeEvent' channel). */
+export type LessonWriteEvent =
+  /** The full lesson text so far (text written before a research step is dropped). */
+  | { lessonId: string; type: 'delta'; text: string }
+  /** The writer is researching, e.g. 'Reading "Past paper 2023", pages 3-4'. */
+  | { lessonId: string; type: 'activity'; label: string }
+  /** The lesson was written and saved. */
+  | { lessonId: string; type: 'done' }
+  /** Writing failed or was stopped; nothing was saved and the lesson is still planned. */
+  | { lessonId: string; type: 'error'; message: string }

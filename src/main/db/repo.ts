@@ -103,7 +103,8 @@ const lessonSummaryColumns = {
   progress: lessons.progress,
   lastOpenedAt: lessons.lastOpenedAt,
   timeSpentSeconds: lessons.timeSpentSeconds,
-  completedAt: lessons.completedAt
+  completedAt: lessons.completedAt,
+  writeState: lessons.writeState
 }
 
 export function listLessons(db: Db, goalId: string): LessonSummary[] {
@@ -122,7 +123,9 @@ export function getLesson(db: Db, lessonId: string): LessonDetail | null {
         ...lessonSummaryColumns,
         goalTitle: goals.title,
         contentMarkdown: lessons.contentMarkdown,
-        generatedWith: lessons.generatedWith
+        generatedWith: lessons.generatedWith,
+        writeError: lessons.writeError,
+        writeDraft: lessons.writeDraft
       })
       .from(lessons)
       .innerJoin(goals, eq(goals.id, lessons.goalId))

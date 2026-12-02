@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { AttachedFile, GoalDetail, MaterialView, SkippedFile } from '../../../shared/data'
+import { ConfirmButton } from '../components/ConfirmDialog'
 import { fileSize, plural } from '../lib/format'
 
 const DESCRIPTION_SUGGESTIONS = [
@@ -135,7 +136,11 @@ export function GoalMaterials({
               key={m.id}
               m={m}
               onSave={(update) => run(() => window.api.materials.update(m.id, update))}
-              onRemove={() => void run(() => window.api.materials.remove(m.id))}
+              onRemove={async () => {
+                // Errors are shown in the confirmation dialog, which stays open.
+                await window.api.materials.remove(m.id)
+                onChanged()
+              }}
             />
           ))}
         </ul>
@@ -285,9 +290,8 @@ function MaterialRow({
 }: {
   m: MaterialView
   onSave: (update: { name: string; description: string }) => Promise<boolean>
-  onRemove: () => void
+  onRemove: () => Promise<void>
 }): React.JSX.Element {
-  const [confirm, setConfirm] = useState(false)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [name, setName] = useState(m.name)
@@ -359,14 +363,20 @@ function MaterialRow({
       <button type="button" className="btn btn--small" onClick={startEditing}>
         {m.description ? 'Edit' : 'Describe'}
       </button>
-      <button
-        type="button"
-        className={`btn btn--small${confirm ? ' btn--danger' : ''}`}
-        onClick={() => (confirm ? onRemove() : setConfirm(true))}
-        onBlur={() => setConfirm(false)}
+      <ConfirmButton
+        title="Remove this material?"
+        confirmLabel="Remove"
+        danger
+        message={
+          <p>
+            <strong>{m.name}</strong> is removed from this goal and its stored copy is deleted.
+            Lessons already written from it are kept.
+          </p>
+        }
+        onConfirm={onRemove}
       >
-        {confirm ? 'Remove?' : 'Remove'}
-      </button>
+        Remove
+      </ConfirmButton>
     </li>
   )
 }

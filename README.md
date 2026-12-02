@@ -27,11 +27,21 @@ npm run build:mac  # package (also build:win / build:linux)
 3. **Lesson path** (`src/renderer/src/journey/`): opening a goal shows its lessons top to
    bottom, finished ones ticked off, the next one highlighted and scrolled into view, with a
    progress bar and study statistics (time studied, average per lesson, estimated time left).
-   **Manage goal** edits the goal, its status and materials.
-4. **Lessons** (`src/renderer/src/lesson/`): the rendered lesson with a collapsible tutor
-   chat (⌘J). Finishing a lesson offers an optional feedback box: feedback is kept for the
+   Goals and lessons have rename / reorder / complete / archive / rewrite / delete controls,
+   and a **Change this goal** chat in the sidebar runs the planner in edit mode
+   (`prompts/planner/edit.md`): it can retitle the goal and add, edit, move or remove lessons,
+   with the rules (e.g. started lessons are never removed) enforced in code.
+4. **Lessons** (`src/renderer/src/lesson/`, `src/main/lessonWriter/`): a planned lesson is
+   written when first opened (and the next one is prefetched when a lesson is completed) by
+   the lesson writer (`prompts/lesson-writer/`), from its brief, the goal outline, the
+   learner profile and all feedback on the goal, with the materials tools and web access.
+   Write state and the streaming draft are stored on the lesson, so a failed or interrupted
+   write offers Retry. The rendered lesson has a collapsible tutor chat (⌘J). Finishing a lesson offers an optional feedback box: feedback is kept for the
    next lessons' writer, and a short model call decides whether anything belongs in the
    app-wide "About you" profile (kept deliberately short).
+5. **Search and navigation**: ⌘K searches goals, lessons, chats and materials (SQLite FTS5,
+   kept in sync by triggers in migration 0004). The app reopens on the last page, with the
+   window where it was; ⌘[ / ⌘] go back and forward.
 
 The tutor, planner and feedback step share one agent runner (`src/main/agent/`) that works
 with either provider, chosen once for the whole app in **Settings** (gear icon or ⌘,):
@@ -122,7 +132,10 @@ runner (`executeMaterialsTool` serves manual loops).
 To add a tag, add an entry to `customTags.ts` (name, block/inline, allowed attributes)
 and its component to `components.tsx`. The sanitizer and preprocessor pick it up automatically.
 
-Pipeline: `preprocess.ts` → remark-gfm → remark-math → rehype-raw → rehype-sanitize → rehype-katex.
+Pipeline: `preprocess.ts` → remark-gfm → remark-math → rehype-raw → rehype-sanitize →
+rehype-katex → code highlighting (lowlight, after the sanitizer; fenced blocks get a language
+label and Copy button). `preprocess.ts` parses with the same remark stack (`remarkStack.ts`) to
+find code, math and HTML by position, so its rewrites never touch them.
 
 ## Security notes
 

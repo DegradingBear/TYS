@@ -1662,3 +1662,137 @@ h1 {
     padding: 32px 16px;
   }
 }
+
+/* ---------- Shared controls: Menu, ConfirmDialog, InlineEdit ---------- */
+.menu {
+  position: relative;
+  display: inline-flex;
+}
+.menu__trigger {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: var(--color-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.menu__trigger:hover,
+.menu__trigger[aria-expanded='true'] {
+  background: var(--color-surface-2);
+  color: var(--color-fg);
+}
+.menu__list {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.18);
+  display: flex;
+  flex-direction: column;
+}
+.menu__list--right {
+  right: 0;
+}
+.menu__list--left {
+  left: 0;
+}
+.menu__item {
+  padding: 7px 10px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  font-size: 13.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.menu__item:hover:not(:disabled),
+.menu__item:focus-visible {
+  background: var(--color-surface-2);
+  outline: none;
+}
+.menu__item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.menu__item--danger {
+  color: #cf222e;
+}
+
+.modal--confirm {
+  width: min(460px, calc(100% - 32px));
+}
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.confirm__body p {
+  margin: 0 0 8px;
+}
+.confirm__ack {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13.5px;
+}
+.confirm__ack input {
+  margin-top: 3px;
+  accent-color: #cf222e;
+}
+
+.inline-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+.inline-edit input,
+.inline-edit textarea {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--color-accent);
+  border-radius: 8px;
+  background: var(--color-bg);
+  outline: 2px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
+  resize: vertical;
+}
+.inline-edit__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.inline-edit__actions .form__error {
+  margin-right: auto;
+  font-size: 12.5px;
+}
+
+/* Goal cards: the card opens the goal; the ⋯ menu sits on top in the corner. */
+.goal-card-wrap {
+  position: relative;
+}
+.goal-card-wrap > .goal-card {
+  width: 100%;
+  height: 100%;
+}
+.goal-card-wrap > .menu {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.goal-card-wrap h3 {
+  padding-right: 28px;
+}

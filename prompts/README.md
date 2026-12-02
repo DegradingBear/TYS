@@ -4,15 +4,18 @@ Every prompt the app sends to a model lives here, so they can be edited and tune
 touching code. Files are read on every request: edit, save, and the next request uses it
 (no rebuild needed in development).
 
-| File                         | Used for                                                                         |
-| ---------------------------- | -------------------------------------------------------------------------------- |
-| `tutor/system.md`            | Tutor chat next to a lesson                                                      |
-| `planner/intake.md`          | First message of a lesson-plan chat (shown verbatim, no model call)              |
-| `planner/system.md`          | The lesson planner agent                                                         |
-| `planner/lesson-spec.md`     | The format of each planned lesson (included by `planner/system.md`)              |
-| `planner/state.md`           | The planner's view of the current goal, conversation, concept map and draft plan |
-| `feedback/profile-update.md` | Decides whether lesson feedback belongs in the "About you" profile               |
-| `shared/formatting.md`       | Markdown / LaTeX / tutor-tag rules for anything shown to the learner             |
+| File                         | Used for                                                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `tutor/system.md`            | Tutor chat next to a lesson                                                                        |
+| `planner/intake.md`          | First message of a lesson-plan chat (shown verbatim, no model call)                                |
+| `planner/system.md`          | The lesson planner agent                                                                           |
+| `planner/edit.md`            | Stage 5: editing an accepted plan (included by `planner/system.md`)                                |
+| `planner/lesson-spec.md`     | The format of each planned lesson (included by `planner/system.md`)                                |
+| `planner/state.md`           | The planner's view of the current goal, conversation, concept map and draft plan                   |
+| `lesson-writer/system.md`    | The lesson writer: turns one planned lesson's brief into a full lesson (based on the /tutor skill) |
+| `lesson-writer/brief.md`     | The writer's per-lesson input: brief, goal, outline, previous lessons, feedback, materials note    |
+| `feedback/profile-update.md` | Decides whether lesson feedback belongs in the "About you" profile                                 |
+| `shared/formatting.md`       | Markdown / LaTeX / tutor-tag rules for anything shown to the learner                               |
 
 ## Template syntax
 

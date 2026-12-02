@@ -4,6 +4,7 @@ import { TopBar } from '../components/TopBar'
 import { plural, timeAgo } from '../lib/format'
 import { useLoad } from '../lib/useLoad'
 import { useNav } from '../nav'
+import { GoalActionsMenu } from './GoalActions'
 
 const TABS: { status: GoalStatus; label: string }[] = [
   { status: 'active', label: 'Active' },
@@ -98,6 +99,7 @@ export function HomePage(): React.JSX.Element {
                   key={g.id}
                   goal={g}
                   onOpen={() => navigate({ page: 'goal', goalId: g.id })}
+                  onChanged={goals.reload}
                 />
               ))}
             </div>
@@ -108,7 +110,15 @@ export function HomePage(): React.JSX.Element {
   )
 }
 
-function GoalCard({ goal, onOpen }: { goal: GoalSummary; onOpen: () => void }): React.JSX.Element {
+function GoalCard({
+  goal,
+  onOpen,
+  onChanged
+}: {
+  goal: GoalSummary
+  onOpen: () => void
+  onChanged: () => void
+}): React.JSX.Element {
   const pct = goal.lessonCount
     ? Math.round((goal.completedLessonCount / goal.lessonCount) * 100)
     : 0
@@ -116,29 +126,32 @@ function GoalCard({ goal, onOpen }: { goal: GoalSummary; onOpen: () => void }): 
     ? `studied ${timeAgo(goal.lastOpenedAt)}`
     : `created ${timeAgo(goal.createdAt)}`
   return (
-    <button type="button" className="goal-card" onClick={onOpen}>
-      <h3>{goal.title}</h3>
-      {goal.description ? <p className="goal-card__desc">{goal.description}</p> : null}
-      <div className="goal-card__footer">
-        <div
-          className="progress"
-          role="progressbar"
-          aria-valuenow={pct}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label="Lessons completed"
-        >
-          <div className="progress__bar" style={{ width: `${pct}%` }} />
+    <div className="goal-card-wrap">
+      <button type="button" className="goal-card" onClick={onOpen}>
+        <h3>{goal.title}</h3>
+        {goal.description ? <p className="goal-card__desc">{goal.description}</p> : null}
+        <div className="goal-card__footer">
+          <div
+            className="progress"
+            role="progressbar"
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Lessons completed"
+          >
+            <div className="progress__bar" style={{ width: `${pct}%` }} />
+          </div>
+          <div className="goal-card__meta">
+            <span>
+              {goal.lessonCount
+                ? `${goal.completedLessonCount}/${plural(goal.lessonCount, 'lesson')} done`
+                : 'No lessons yet'}
+            </span>
+            <span>{last}</span>
+          </div>
         </div>
-        <div className="goal-card__meta">
-          <span>
-            {goal.lessonCount
-              ? `${goal.completedLessonCount}/${plural(goal.lessonCount, 'lesson')} done`
-              : 'No lessons yet'}
-          </span>
-          <span>{last}</span>
-        </div>
-      </div>
-    </button>
+      </button>
+      <GoalActionsMenu goal={goal} onChanged={onChanged} onDeleted={onChanged} />
+    </div>
   )
 }

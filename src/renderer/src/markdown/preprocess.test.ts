@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { preprocessMarkdown as pp, splitFencedCode } from './preprocess'
+import { preprocessMarkdown as pp } from './preprocess'
 
 /** [description, input, expected output] — table-driven so new edge cases are one line. */
 type Case = [string, string, string]
@@ -37,12 +37,34 @@ describe('code is protected', () => {
     unchanged('inline code', 'Use `\\(x\\)` or `<hint/>`'),
     unchanged('double-backtick code', 'Use ``a ` \\(x\\)`` here'),
     ['inline code does not span paragraphs', 'a ` b\n\n\\(x\\) `', 'a ` b\n\n$x$ `'],
-    ['escaped backtick does not open code', '\\` \\(x\\) `', '\\` $x$ `']
+    ['escaped backtick does not open code', '\\` \\(x\\) `', '\\` $x$ `'],
+    unchanged('indented code block', 'Text\n\n    \\(x\\) <hint/>\n    \\[y\\]'),
+    unchanged('fence in a list inside a blockquote', '> - a\n>   ```\n>   \\(x\\)\n>   ```'),
+    unchanged('$$ block containing \\(', '$$\n\\text{if \\(a\\)} x\n$$'),
+    unchanged('inline $math$ containing \\(', 'so $\\left\\(x\\right\\)$ ok'),
+    unchanged('raw HTML block containing \\(', '<pre>\n\\(x\\)\n</pre>'),
+    unchanged('raw inline HTML attribute containing \\(', 'a <span title="\\(x\\)">b</span>'),
+    [
+      'math after a code block still converts',
+      '```\n\\(x\\)\n```\n\\(y\\)',
+      '```\n\\(x\\)\n```\n$y$'
+    ],
+    ['math may not span a code block', '\\( a\n```\nb\n```\nc \\)', '\\( a\n```\nb\n```\nc \\)'],
+    [
+      'tag inside a callout body still converts',
+      '<callout>\\(x\\)</callout>',
+      '\n\n<callout>\n\n$x$\n\n</callout>\n\n'
+    ],
+    [
+      'private-use placeholder characters in input are neutralised',
+      'a \uE0000\uE002 `c`',
+      'a \uFFFD0\uFFFD `c`'
+    ]
   ]
   it.each(cases)('%s', (_n, src, out) => expect(pp(src)).toBe(out))
 
-  it('an unclosed fence runs to the end', () => {
-    expect(splitFencedCode('a\n```\nb').map((s) => s.code)).toEqual([false, true])
+  it('an unclosed fence (mid-stream) protects everything after it', () => {
+    expect(pp('a \\(x\\)\n```\n\\(y\\) <hint/>')).toBe('a $x$\n```\n\\(y\\) <hint/>')
   })
 })
 

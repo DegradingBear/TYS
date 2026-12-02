@@ -29,7 +29,14 @@ describe('migrations', () => {
       'learner_profile',
       'lesson_feedback',
       'lessons',
-      'plan_messages'
+      'plan_messages',
+      'search_docs',
+      'search_fts',
+      'search_fts_config',
+      'search_fts_content',
+      'search_fts_data',
+      'search_fts_docsize',
+      'search_fts_idx'
     ])
   })
 

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import type { NewGoalFromPrompt, PlanEvent, PlanReply, PlanState } from '../shared/plan'
+import type { LessonSpec, NewGoalFromPrompt, PlanEvent, PlanReply, PlanState } from '../shared/plan'
 import type {
   ChatEvent,
   ChatRequest,
@@ -14,11 +14,13 @@ import type {
   GoalSummary,
   GoalUpdate,
   LessonDetail,
+  LessonWriteEvent,
   LessonProgress,
   MaterialUpdate,
   NewGoalInput,
   StoredMessage
 } from '../shared/data'
+import type { SearchGroup } from '../shared/search'
 
 const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
   ipcRenderer.invoke(channel, ...args)
@@ -68,6 +70,22 @@ const api = {
     }
   },
   lessons: {
+    /** Starts writing a planned lesson (joins a write in progress; no-op if already written). */
+    write: (id: string) => invoke<void>('lessons:write', id),
+    /** Discards a written lesson's content and writes it again. Refused while writing. */
+    rewrite: (id: string) => invoke<void>('lessons:rewrite', id),
+    /** Whether the lesson is being written right now. */
+    writing: (id: string) => invoke<boolean>('lessons:writing', id),
+    /** Stops a write in progress (nothing is saved). */
+    stopWriting: (id: string) => invoke<void>('lessons:stopWriting', id),
+    /** The planner's brief for a lesson, if it has one. */
+    spec: (id: string) => invoke<LessonSpec | null>('lessons:spec', id),
+    /** Subscribes to lesson-writer events; returns an unsubscribe function. */
+    onWriteEvent: (cb: (ev: LessonWriteEvent) => void): (() => void) => {
+      const listener = (_e: IpcRendererEvent, ev: LessonWriteEvent): void => cb(ev)
+      ipcRenderer.on('lessons:writeEvent', listener)
+      return () => ipcRenderer.removeListener('lessons:writeEvent', listener)
+    },
     /** Optional feedback when finishing a lesson. */
     feedback: (id: string, text: string) => invoke<void>('lessons:feedback', id, text),
     get: (id: string) => invoke<LessonDetail | null>('lessons:get', id),
@@ -96,6 +114,9 @@ const api = {
   profile: {
     get: () => invoke<string>('profile:get'),
     set: (content: string) => invoke<void>('profile:set', content)
+  },
+  search: {
+    query: (text: string) => invoke<SearchGroup[]>('search:query', text)
   },
   settings: {
     get: () => invoke<SettingsView>('settings:get'),
