@@ -1131,21 +1131,57 @@ h1 {
   flex-direction: column;
   gap: 16px;
 }
-.plan-chat__composer {
-  width: min(760px, calc(100% - 32px));
-  margin: 0 auto 16px;
-}
 .plan-msg {
   font-size: 15px;
 }
+/* The learner's own answers: quoted, not chat bubbles. */
 .plan-msg--user {
-  align-self: flex-end;
-  max-width: 80%;
-  padding: 8px 14px;
-  border-radius: 16px 16px 4px 16px;
-  background: var(--color-surface-2);
+  padding: 2px 0 2px 14px;
+  border-left: 2px solid var(--color-border);
+  color: var(--color-muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* A question waiting for the learner: a prompt card like the scale and choice widgets. */
+.plan-question {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.plan-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.plan-answer textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  font: inherit;
+  font-size: 15px;
+  resize: vertical;
+}
+.plan-answer textarea:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+.plan-own-words {
+  align-self: flex-start;
+}
+.spectrum > .plan-answer,
+.choice > .plan-answer,
+.choice > .plan-own-words {
+  margin-top: 12px;
+}
+.plan-busy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 .plan-working {
   color: var(--color-muted);
@@ -1403,12 +1439,21 @@ h1 {
 }
 .plan-card__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 12px 18px;
   border-top: 1px solid var(--color-border);
   font-size: 13px;
+}
+
+.plan-card__actions .plan-own-words {
+  margin-top: 0;
+}
+.plan-card__actions .plan-answer {
+  order: 2;
+  flex-basis: 100%;
 }
 
 /* Concept map */

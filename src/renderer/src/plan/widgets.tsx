@@ -1,15 +1,18 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { LessonSpec, SpectrumPoint } from '../../../shared/plan'
 
 /** A left-to-right scale of starting points; the learner clicks where they are. */
 export function Spectrum({
   data,
   interactive,
-  onPick
+  onPick,
+  children
 }: {
   data: { question: string; points: SpectrumPoint[]; selected?: number }
   interactive: boolean
   onPick: (index: number) => void
+  /** Shown at the bottom of the card (answering in your own words). */
+  children?: ReactNode
 }): React.JSX.Element {
   const [hover, setHover] = useState<number | null>(null)
   const active = hover ?? data.selected ?? null
@@ -56,6 +59,7 @@ export function Spectrum({
         ))}
       </div>
       <p className="spectrum__detail">{active !== null ? data.points[active].description : ''}</p>
+      {children}
     </div>
   )
 }
@@ -63,11 +67,14 @@ export function Spectrum({
 export function ChoiceWidget({
   data,
   interactive,
-  onPick
+  onPick,
+  children
 }: {
   data: { question: string; options: string[]; selected?: number }
   interactive: boolean
   onPick: (index: number) => void
+  /** Shown at the bottom of the card (answering in your own words). */
+  children?: ReactNode
 }): React.JSX.Element {
   return (
     <div className="choice">
@@ -85,6 +92,7 @@ export function ChoiceWidget({
           </button>
         ))}
       </div>
+      {children}
     </div>
   )
 }
@@ -93,11 +101,14 @@ export function ChoiceWidget({
 export function PlanCard({
   data,
   canAccept,
-  onAccept
+  onAccept,
+  reply
 }: {
   data: { summary: string; lessons: LessonSpec[] }
   canAccept: boolean
   onAccept: () => void
+  /** "Ask for changes", or the form for them. */
+  reply?: ReactNode
 }): React.JSX.Element {
   return (
     <div className="plan-card">
@@ -140,12 +151,14 @@ export function PlanCard({
           </li>
         ))}
       </ol>
-      {canAccept ? (
+      {canAccept || reply ? (
         <div className="plan-card__actions">
-          <span className="muted">Or ask for changes below.</span>
-          <button type="button" className="btn btn--primary" onClick={onAccept}>
-            Accept plan
-          </button>
+          {reply}
+          {canAccept ? (
+            <button type="button" className="btn btn--primary" onClick={onAccept}>
+              Accept plan
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>
