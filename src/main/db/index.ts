@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { mkdirSync } from 'fs'
 import { join } from 'path'
+import { DB_FILE } from '../legacyData'
 import { openDatabase, type Db } from './client'
 
 let db: Db | null = null
@@ -20,7 +21,7 @@ export function getDb(): Db {
   if (!db) {
     const dir = app.getPath('userData')
     mkdirSync(dir, { recursive: true })
-    db = openDatabase(join(dir, 'tyss.db'), migrationsFolder())
+    db = openDatabase(join(dir, DB_FILE), migrationsFolder())
   }
   return db
 }

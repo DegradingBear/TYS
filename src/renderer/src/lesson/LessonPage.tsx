@@ -9,7 +9,7 @@ import { useNav } from '../nav'
 import { LessonWriting } from './LessonWriting'
 import { useStudyTimer } from './useStudyTimer'
 
-const CHAT_OPEN_KEY = 'tyss.chatOpen'
+const CHAT_OPEN_KEY = 'tys.chatOpen'
 
 function readChatOpen(): boolean {
   try {

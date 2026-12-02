@@ -1,4 +1,4 @@
-# TYSS
+# TYS
 
 AI tutor desktop app. Electron + React + TypeScript (electron-vite).
 
@@ -82,8 +82,10 @@ read fresh on each request, so they can be tuned without code changes.
 
 ## Database
 
-Local SQLite (`better-sqlite3` + Drizzle ORM), stored as `tyss.db` in the app's data folder
-(`~/Library/Application Support/tyss` on macOS). Attached files go in `materials/` next to it.
+Local SQLite (`better-sqlite3` + Drizzle ORM), stored as `tys.db` in the app's data folder
+(`~/Library/Application Support/tys` on macOS). Attached files go in `materials/` next to it.
+Data from before the app was renamed from TYSS (the `tyss` folder) is moved there on first
+start (`src/main/legacyData.ts`).
 
 ```
 goals ─┬─ goal_materials     pasted text / attached files (PDFs etc.), each with a description

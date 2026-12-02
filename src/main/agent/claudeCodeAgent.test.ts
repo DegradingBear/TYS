@@ -83,7 +83,7 @@ function options(
     signal: new AbortController().signal,
     onText: (t) => out.push(t),
     claudePath: null,
-    workDir: mkdtempSync(join(tmpdir(), 'tyss-agent-')),
+    workDir: mkdtempSync(join(tmpdir(), 'tys-agent-')),
     ...extra,
     out
   }

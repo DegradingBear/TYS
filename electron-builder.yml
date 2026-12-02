@@ -1,5 +1,5 @@
-appId: com.tyss.app
-productName: TYSS
+appId: com.tys.app
+productName: TYS
 directories:
   buildResources: build
 files:
@@ -22,7 +22,7 @@ extraResources:
 asarUnpack:
   - resources/**
 win:
-  executableName: tyss
+  executableName: tys
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}

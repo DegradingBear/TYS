@@ -19,7 +19,7 @@ import { SearchPalette } from './search/SearchPalette'
 import { AppSettingsProvider } from './settings/AppSettingsProvider'
 
 /** Per-machine convenience, so it lives in localStorage rather than the database. */
-const PLACE_KEY = 'tyss.lastPlace'
+const PLACE_KEY = 'tys.lastPlace'
 const MAX_HISTORY = 50
 
 function savePlace(place: SavedPlace): void {

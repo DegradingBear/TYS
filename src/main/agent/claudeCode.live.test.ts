@@ -38,7 +38,7 @@ describe.skipIf(!process.env.LIVE_CLAUDE)('Claude Code (live)', () => {
       signal: new AbortController().signal,
       onText: (t) => text.push(t),
       claudePath: existsSync(claudePath) ? claudePath : null,
-      workDir: mkdtempSync(join(tmpdir(), 'tyss-live-'))
+      workDir: mkdtempSync(join(tmpdir(), 'tys-live-'))
     })
     expect(calls).toBe(1)
     expect(res.endedByTool).toBe(true)

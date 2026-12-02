@@ -18,7 +18,7 @@ vi.mock('./pdfInWorker', () => ({
 }))
 
 const MIGRATIONS = resolve(__dirname, '../../../drizzle')
-const tmp = mkdtempSync(join(tmpdir(), 'tyss-materials-'))
+const tmp = mkdtempSync(join(tmpdir(), 'tys-materials-'))
 afterAll(() => rm(tmp, { recursive: true, force: true }))
 
 const fresh = (): Db => openDatabase(':memory:', MIGRATIONS)

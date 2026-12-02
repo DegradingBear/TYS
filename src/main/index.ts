@@ -10,9 +10,13 @@ import { registerLessonWriterIpc } from './lessonWriter/ipc'
 import { registerPlannerIpc } from './planner/plannerService'
 import { setPromptsRoot } from './prompts'
 import { closeDb, getDb } from './db'
+import { moveLegacyData } from './legacyData'
 import { registerSettingsIpc } from './settings'
 import { registerSearchIpc } from './search/searchIpc'
 import { loadWindowState, trackWindowState } from './windowState'
+
+// Before anything opens the database: bring over data from when the app was called TYSS.
+moveLegacyData(app.getPath('userData'))
 
 const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 
@@ -71,7 +75,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
-  electronApp.setAppUserModelId('com.tyss.app')
+  electronApp.setAppUserModelId('com.tys.app')
 
   // F12 toggles DevTools in development; Cmd/Ctrl+R reload is disabled in production.
   app.on('browser-window-created', (_, window) => {
@@ -89,7 +93,7 @@ app.whenReady().then(() => {
   } catch (err) {
     console.error('[db]', err)
     dialog.showErrorBox(
-      'TYSS could not open its database',
+      'TYS could not open its database',
       err instanceof Error ? err.message : String(err)
     )
     app.quit()

@@ -91,7 +91,7 @@ export async function runClaudeCodeAgent(
       cwd: opts.workDir,
       abortController,
       ...(opts.claudePath ? { pathToClaudeCodeExecutable: opts.claudePath } : {}),
-      env: { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: 'tyss/1.0.0' }
+      env: { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: 'tys/1.0.0' }
     }
   })
 
