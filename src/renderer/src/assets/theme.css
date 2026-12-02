@@ -29,6 +29,8 @@
 
   /* Status */
   --color-danger: #c2362b;
+  --color-danger-hover: #a32b22;
+  --color-on-danger: #ffffff;
   --color-warning: #a16207;
   --color-success: #15803d;
   --color-info: #2563a8;
@@ -78,6 +80,8 @@
     --color-accent-soft: color-mix(in srgb, var(--color-accent) 14%, transparent);
 
     --color-danger: #f0695e;
+    --color-danger-hover: #f4857c;
+    --color-on-danger: #2a0d0a;
     --color-warning: #d9a53c;
     --color-success: #4cbf73;
     --color-info: #6aa7e8;

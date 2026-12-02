@@ -175,10 +175,10 @@ h1 {
 .btn--danger {
   background: var(--color-danger);
   border-color: var(--color-danger);
-  color: #fff;
+  color: var(--color-on-danger);
 }
 .btn--danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-danger) 85%, #000);
+  background: var(--color-danger-hover);
 }
 .btn--ghost[aria-pressed='true'] {
   background: var(--color-surface-2);

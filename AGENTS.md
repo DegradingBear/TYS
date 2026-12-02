@@ -93,11 +93,60 @@ Never point a test or harness at the real app data folder.
 - Event-driven refreshes ignore stale responses (sequence number or version), so an older
   response can't overwrite newer state.
 - Don't ship UI copy that promises behaviour that isn't wired up.
-- Colours, radii and shadows come from the tokens in `assets/theme.css`; no hex values in
-  component CSS. The accent means "act here / progress" only. Keep to the rules in
-  `docs/ux-plan.md`: no uppercase eyebrow labels, no card unless it's an interaction, one
-  primary button per view, rare actions in ⋯ menus, and no explanatory copy that only helps
-  the first time.
+
+### Visual design and UX
+
+The UI was redesigned to stop looking generated and busy (`docs/ux-plan.md` has the reasoning
+for each change). New UI must keep to these rules; the mechanical ones are enforced by
+`src/renderer/src/assets/designRules.test.ts`.
+
+Look:
+
+- Every colour, radius and shadow comes from a token in `assets/theme.css`, defined for both
+  light and dark. No hex values, gradients or inline colours anywhere else. A new colour
+  is a new token with a stated role, added to both themes.
+- Colour has one meaning each. The accent means "act here / your progress" (primary
+  buttons, links, focus, progress, completed lessons) and is never decoration. Status
+  colours are for errors, destructive actions and lesson callouts only.
+- Use the existing pieces before adding new ones:
+  - Buttons: `.btn` (secondary), `.btn--primary` (one per view), `.btn--ghost` (everything
+    minor), `.btn--danger` (confirm dialogs only), `.btn--small`.
+  - Overflow actions: `Menu`. Icon-only buttons: `IconButton`, with icons from `chat/icons.tsx`
+    (24px grid, 1.75 stroke). No emoji in the UI.
+  - No one-off button, pill or badge styles.
+- Radii are `--radius-sm` / `-md` / `-lg`. Only floating layers (menus, modals, the search
+  palette, the writing status bar) get `--shadow-float`. Flat content gets no shadow.
+- No uppercase or letter-spaced "eyebrow" labels; use sentence case everywhere.
+- Hierarchy comes from size, weight and muted colour. Don't add a fourth type style when one of
+  title / body / muted will do.
+- Motion: one meaningful moment per page at most (e.g. path ticks drawing in); nothing loops
+  except "working" indicators. Respect `prefers-reduced-motion`.
+
+Layout and content:
+
+- Default to no box. Group with whitespace and hairline dividers. Use a card or bordered
+  panel only for something you interact with as a unit (the up-next lesson, a form, a chat).
+  Never nest boxes inside boxes.
+- Lists of things are rows, not grids of equal cards.
+- Say each fact once per screen. Before adding a number, label or status, check whether the
+  page already shows it (progress was once shown four times on one page).
+- Rare or destructive actions (rename, archive, delete, rewrite) go in a ⋯ menu or a ghost
+  button, never beside the primary action as equals. A page's main action is the only primary
+  button.
+- Copy: if deleting a sentence loses nothing for someone on their second visit, delete it.
+  No hint paragraphs under headings, no "this is what this does" captions, no placeholder text
+  that repeats the label. At most one short line of explanation on a page. Prefer
+  `title` tooltips for one-time help.
+- Hide implementation details from the learner (write states, provider names, internal ids)
+  unless they need to act on them, e.g. an error with Retry.
+- Model and agent activity is summarised, not streamed line by line: show the current step
+  while running and fold finished steps into one expandable line.
+- Every page has one obvious place to do each thing. Don't add a second route to the same
+  action (a top-bar button and a sidebar link and a menu item).
+
+Before committing a UI change, screenshot the affected pages in both light and dark mode (the
+scratch Electron harness) and look at them. Check the rules above, not just that the page
+renders.
 
 ### Code hygiene
 
