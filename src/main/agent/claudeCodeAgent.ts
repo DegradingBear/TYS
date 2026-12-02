@@ -69,6 +69,10 @@ export async function runClaudeCodeAgent(
       allowedTools: [...opts.tools.map((t) => `mcp__${SERVER}__${t.name}`), ...builtIn],
       permissionMode: 'dontAsk',
       settingSources: [],
+      // Only the app's own MCP server: otherwise the CLI also loads the user's claude.ai
+      // connectors (Gmail, Docs, ...), sending tens of thousands of tokens of unusable tool
+      // definitions and server instructions on every step.
+      strictMcpConfig: true,
       hooks: {
         PostToolUse: [
           {

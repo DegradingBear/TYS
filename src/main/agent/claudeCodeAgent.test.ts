@@ -112,7 +112,7 @@ describe('runClaudeCodeAgent', () => {
     expect(res).toEqual({ endedByTool: false, truncated: false, sessionId: 'sess' })
   })
 
-  it('only allows the app tools (plus web when asked) and denies everything else', async () => {
+  it('only offers the app tools (plus web when asked) and denies everything else', async () => {
     let seen: Record<string, unknown> = {}
     const { sdk } = fakeSdk(async function* (cli) {
       seen = cli.options
@@ -123,6 +123,8 @@ describe('runClaudeCodeAgent', () => {
     expect(seen.allowedTools).toEqual(['mcp__app__ask', 'WebSearch', 'WebFetch'])
     expect(seen.permissionMode).toBe('dontAsk')
     expect(seen.settingSources).toEqual([])
+    // Keeps the user's claude.ai connectors (and their tool definitions) out of the request.
+    expect(seen.strictMcpConfig).toBe(true)
   })
 
   it('ends the turn after a turn-ending tool via the PostToolUse hook', async () => {
