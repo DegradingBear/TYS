@@ -104,20 +104,7 @@ export function LessonPage({ lessonId }: { lessonId: string }): React.JSX.Elemen
             ...(l ? [{ label: l.goalTitle, to: { page: 'goal' as const, goalId: l.goalId } }] : []),
             { label: l?.title ?? '…' }
           ]}
-        >
-          {!chatOpen ? (
-            <button
-              type="button"
-              className="btn btn--small btn--ghost"
-              onClick={() => setChatOpen(true)}
-              title="Open tutor (⌘J)"
-            >
-              <ChatIcon />
-              Tutor
-              <span className="btn__kbd">⌘J</span>
-            </button>
-          ) : null}
-        </TopBar>
+        />
         <main className="page__body">
           {lesson.error ? <p className="form__error">{lesson.error}</p> : null}
           {l?.contentMarkdown ? (
@@ -175,9 +162,24 @@ export function LessonPage({ lessonId }: { lessonId: string }): React.JSX.Elemen
       ) : null}
       {/* Kept mounted while hidden so an in-progress reply keeps streaming. */}
       {l?.contentMarkdown ? (
-        <div className="lesson-layout__chat" hidden={!chatOpen}>
-          <ChatPanel key={lessonId} lessonId={lessonId} onClose={() => setChatOpen(false)} />
-        </div>
+        <>
+          {!chatOpen ? (
+            <button
+              type="button"
+              className="tutor-rail"
+              onClick={() => setChatOpen(true)}
+              title="Open tutor (⌘J)"
+              aria-label="Open tutor"
+            >
+              <ChatIcon />
+              <span className="tutor-rail__label">Tutor</span>
+              <span className="btn__kbd">⌘J</span>
+            </button>
+          ) : null}
+          <div className="lesson-layout__chat" hidden={!chatOpen}>
+            <ChatPanel key={lessonId} lessonId={lessonId} onClose={() => setChatOpen(false)} />
+          </div>
+        </>
       ) : null}
     </div>
   )

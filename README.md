@@ -37,7 +37,7 @@ npm run build:mac  # package (also build:win / build:linux)
    the lesson writer (`prompts/lesson-writer/`), from its brief, the goal outline, the
    learner profile and all feedback on the goal, with the materials tools and web access.
    Write state and the streaming draft are stored on the lesson, so a failed or interrupted
-   write offers Retry. The rendered lesson has a collapsible tutor chat (⌘J). Finishing a lesson offers an optional feedback box: feedback is kept for the
+   write offers Retry. The rendered lesson has a tutor chat that folds into a tab on the right edge (⌘J). Finishing a lesson offers an optional feedback box: feedback is kept for the
    next lessons' writer, and a short model call decides whether anything belongs in the
    app-wide "About you" profile (kept deliberately short).
 5. **Search and navigation**: ⌘K searches goals, lessons, chats and materials (SQLite FTS5,
