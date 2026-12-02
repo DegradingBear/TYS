@@ -37,6 +37,7 @@ export const LESSON_PROGRESS = ['not_started', 'in_progress', 'completed'] as co
 export const MESSAGE_ROLES = ['user', 'assistant'] as const
 export const PLAN_STATUSES = ['none', 'planning', 'accepted'] as const
 export const PLAN_MESSAGE_KINDS = ['text', 'activity', 'spectrum', 'choice', 'plan'] as const
+export const PLAN_RUN_STATES = ['idle', 'running', 'done', 'error', 'interrupted'] as const
 
 const inList = (column: string, values: readonly string[]) =>
   sql.raw(`${column} IN (${values.map((v) => `'${v}'`).join(', ')})`)
@@ -61,6 +62,14 @@ export const goals = sqliteTable(
     planStatus: text('plan_status', { enum: PLAN_STATUSES }).notNull().default('none'),
     /** The planner's latest proposed plan (JSON array of LessonSpec), until accepted. */
     planDraft: text('plan_draft'),
+    /**
+     * Outcome of the latest planner run, so the UI can offer Resume after an error, a
+     * stop, or the app quitting mid-run ('running' left over at startup = interrupted).
+     * Checked in code, like plan_status.
+     */
+    planRunState: text('plan_run_state', { enum: PLAN_RUN_STATES }).notNull().default('idle'),
+    /** Error message of the latest run, when it failed. */
+    planRunError: text('plan_run_error'),
     createdAt: createdAt(),
     updatedAt: updatedAt()
   },

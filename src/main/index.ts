@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -8,7 +8,7 @@ import { registerFeedbackIpc } from './feedback'
 import { registerPlannerIpc } from './planner/plannerService'
 import { setPromptsRoot } from './prompts'
 import { closeDb, getDb } from './db'
-import { getSettingsView, updateSettings } from './settings'
+import { registerSettingsIpc } from './settings'
 
 const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 
@@ -87,8 +87,7 @@ app.whenReady().then(() => {
     app.quit()
     return
   }
-  ipcMain.handle('settings:get', () => getSettingsView())
-  ipcMain.handle('settings:update', (_e, update) => updateSettings(update))
+  registerSettingsIpc()
   registerDataIpc()
   registerChatIpc()
   registerPlannerIpc()

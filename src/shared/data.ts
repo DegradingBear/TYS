@@ -96,6 +96,17 @@ export interface AttachedFile {
   hasText: boolean
 }
 
+/** A file that wasn't attached, and why (e.g. "larger than 50 MB"). */
+export interface SkippedFile {
+  name: string
+  reason: string
+}
+
+export interface AttachResult {
+  attached: AttachedFile[]
+  skipped: SkippedFile[]
+}
+
 export interface GoalUpdate {
   title?: string
   description?: string

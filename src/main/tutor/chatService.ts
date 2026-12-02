@@ -1,13 +1,24 @@
-import { ipcMain, type WebContents } from 'electron'
-import { API_MODEL, type ChatEvent, type ChatRequest, type ChatSendResult } from '../../shared/chat'
+import { z } from 'zod'
+import { API_MODEL, type ChatEvent, type ChatSendResult } from '../../shared/chat'
 import { runAgent } from '../agent/runAgent'
 import { getDb } from '../db'
 import * as repo from '../db/repo'
+import { handle, Id } from '../ipc'
 import { materialsAgentTools, materialsNote } from '../materials/agentTools'
 import { renderPrompt } from '../prompts'
 import { getSettingsView } from '../settings'
 
 const MAX_MESSAGE_CHARS = 100_000
+/** Appended to a reply that hit the output limit, so the learner knows it's incomplete. */
+const TRUNCATED_NOTE = '\n\n*(This reply was cut off because it got too long. Ask me to continue.)*'
+
+const ChatRequestSchema = z.object({
+  requestId: Id,
+  lessonId: Id,
+  chatId: Id.nullable(),
+  text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS).nullable()
+})
+
 const active = new Map<string, AbortController>()
 
 /**
@@ -15,16 +26,16 @@ const active = new Map<string, AbortController>()
  * new message, and the history, lesson and goal are loaded here.
  */
 export function registerChatIpc(): void {
-  ipcMain.handle('chat:send', async (e, req: ChatRequest): Promise<ChatSendResult> => {
-    validate(req)
+  handle('chat:send', z.tuple([ChatRequestSchema]), ([req], e): ChatSendResult => {
     const db = getDb()
     const lesson = repo.getLesson(db, req.lessonId)
     if (!lesson?.contentMarkdown) throw new Error('This lesson has no content yet.')
 
     let chatId = req.chatId
     if (chatId) {
-      const chat = repo.getChat(db, chatId)
-      if (!chat || chat.lessonId !== req.lessonId) throw new Error('Conversation not found.')
+      if (repo.getChat(db, chatId)?.lessonId !== req.lessonId) {
+        throw new Error('Conversation not found.')
+      }
     } else {
       if (req.text === null) throw new Error('Nothing to send.')
       chatId = repo.createChat(db, req.lessonId, req.text)
@@ -33,13 +44,16 @@ export function registerChatIpc(): void {
 
     const controller = new AbortController()
     active.set(req.requestId, controller)
-    void run(e.sender, req.requestId, chatId, controller).finally(() =>
+    const emit = (ev: ChatEvent): void => {
+      if (!e.sender.isDestroyed()) e.sender.send('chat:event', ev)
+    }
+    void replyToChat(chatId, req.requestId, controller.signal, emit).finally(() =>
       active.delete(req.requestId)
     )
     return { chatId }
   })
 
-  ipcMain.handle('chat:cancel', (_e, requestId: string) => {
+  handle('chat:cancel', z.tuple([Id]), ([requestId]) => {
     active.get(requestId)?.abort()
   })
 }
@@ -59,22 +73,31 @@ export function buildTutorSystemPrompt(lessonId: string): string {
       .join('\n'),
     lesson_title: lesson.title,
     lesson_markdown: lesson.contentMarkdown ?? '',
-    materials_note: materialsNote(goal.materials.length)
+    materials_note: materialsNote(repo.countMaterials(db, goal.id))
   })
 }
 
-async function run(
-  sender: WebContents,
-  requestId: string,
+/**
+ * Runs the tutor on a chat whose last message is the learner's, streaming the reply
+ * through `emit` and saving it (or, if stopped, whatever arrived) when it ends.
+ */
+async function replyToChat(
   chatId: string,
-  controller: AbortController
+  requestId: string,
+  signal: AbortSignal,
+  emit: (ev: ChatEvent) => void
 ): Promise<void> {
-  const emit = (ev: ChatEvent): void => {
-    if (!sender.isDestroyed()) sender.send('chat:event', ev)
-  }
   const db = getDb()
-  let reply = ''
   const { provider } = await getSettingsView()
+  let reply = ''
+  const save = (content: string): void => {
+    repo.appendMessage(db, chatId, {
+      role: 'assistant',
+      content,
+      provider,
+      model: provider === 'api' ? API_MODEL : undefined
+    })
+  }
 
   try {
     const chat = repo.getChat(db, chatId)!
@@ -100,29 +123,31 @@ async function run(
       // Tutor chat doesn't need deep reasoning on every turn; medium keeps replies quick.
       effort: 'medium',
       maxSteps: 12,
-      signal: controller.signal,
+      signal,
       onText: (text) => {
         reply += text
         emit({ requestId, type: 'delta', text })
       },
+      onStepReset: (discarded) => {
+        reply = reply.slice(0, reply.length - discarded.length)
+        emit({ requestId, type: 'reset', length: discarded.length })
+      },
       claudeSession: { resumeId, persist: true }
     })
-    repo.appendMessage(db, chatId, {
-      role: 'assistant',
-      content: reply,
-      provider,
-      model: provider === 'api' ? API_MODEL : undefined
-    })
+    if (result.truncated) {
+      reply += TRUNCATED_NOTE
+      emit({ requestId, type: 'delta', text: TRUNCATED_NOTE })
+    }
+    save(reply)
     if (provider === 'claude-code') {
       repo.setChatClaudeSession(db, chatId, result.sessionId ?? null, history.length + 1)
     }
     emit({ requestId, type: 'done' })
   } catch (err) {
-    if (controller.signal.aborted) {
+    if (signal.aborted) {
       // Keep whatever arrived before the stop. A Claude Code session cut off mid-reply
       // can't be trusted to match what we stored, so start a fresh one next time.
-      if (reply.trim())
-        repo.appendMessage(db, chatId, { role: 'assistant', content: reply, provider })
+      if (reply.trim()) save(reply)
       repo.setChatClaudeSession(db, chatId, null, 0)
       emit({ requestId, type: 'done' })
       return
@@ -130,16 +155,4 @@ async function run(
     console.error('[chat]', err)
     emit({ requestId, type: 'error', message: err instanceof Error ? err.message : String(err) })
   }
-}
-
-/** The renderer shows untrusted content, so check the request shape before using it. */
-function validate(req: ChatRequest): void {
-  const ok =
-    req &&
-    typeof req.requestId === 'string' &&
-    typeof req.lessonId === 'string' &&
-    (req.chatId === null || typeof req.chatId === 'string') &&
-    (req.text === null ||
-      (typeof req.text === 'string' && req.text.trim() && req.text.length <= MAX_MESSAGE_CHARS))
-  if (!ok) throw new Error('Invalid chat request')
 }

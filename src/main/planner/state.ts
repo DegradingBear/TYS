@@ -1,3 +1,7 @@
+/**
+ * Pure helpers that render the planner's view of a goal (see prompts/planner/state.md).
+ */
+import { buildConceptTree, type ConceptTreeNode } from '../../shared/conceptTree'
 import type { ConceptView, LessonSpec, PlanItem } from '../../shared/plan'
 import type { MaterialView } from '../../shared/data'
 
@@ -50,27 +54,20 @@ export function renderConversation(items: PlanItem[]): string {
 /** The concept map as an indented outline from the targets down, with ids. */
 export function renderConceptMap(concepts: ConceptView[]): string {
   if (!concepts.length) return '(empty)'
-  const byId = new Map(concepts.map((c) => [c.id, c]))
-  const printed = new Set<string>()
   const lines: string[] = []
-  const walk = (c: ConceptView, depth: number): void => {
+  const walk = (node: ConceptTreeNode, depth: number): void => {
+    const c = node.concept
     const pad = '  '.repeat(depth)
     const flags = c.known ? ' [known]' : ''
-    if (printed.has(c.id)) {
+    if (node.repeat) {
       lines.push(`${pad}- ${c.title} (${c.id})${flags} (expanded above)`)
       return
     }
-    printed.add(c.id)
     const leaf = !c.known && !c.prereqIds.length ? ' [not expanded yet]' : ''
     lines.push(`${pad}- ${c.title} (${c.id})${flags}${leaf}${c.why ? `: ${c.why}` : ''}`)
-    for (const p of c.prereqIds) {
-      const child = byId.get(p)
-      if (child) walk(child, depth + 1)
-    }
+    node.children.forEach((child) => walk(child, depth + 1))
   }
-  for (const c of concepts.filter((x) => x.isTarget)) walk(c, 0)
-  // Anything not reachable from a target (e.g. its parent was removed).
-  for (const c of concepts) if (!printed.has(c.id)) walk(c, 0)
+  buildConceptTree(concepts).forEach((root) => walk(root, 0))
   return lines.join('\n')
 }
 

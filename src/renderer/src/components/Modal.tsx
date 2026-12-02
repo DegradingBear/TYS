@@ -1,7 +1,8 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { CloseIcon } from '../chat/icons'
+import { IconButton } from './IconButton'
 
-/** A native <dialog> shown modally. Escape or a backdrop click closes it. */
+/** A native <dialog> shown modally. Escape, the close button or a backdrop click closes it. */
 export function Modal({
   title,
   onClose,
@@ -14,6 +15,7 @@ export function Modal({
   className?: string
 }): React.JSX.Element {
   const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
   useEffect(() => {
     const d = ref.current
     if (d && !d.open) d.showModal()
@@ -21,24 +23,19 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={`modal${className ? ` ${className}` : ''}`}
+      className={className ? `modal ${className}` : 'modal'}
       onClose={onClose}
       onClick={(e) => {
         if (e.target === e.currentTarget) ref.current?.close()
       }}
-      aria-label={title}
+      aria-labelledby={titleId}
     >
       <div className="modal__inner">
         <header className="modal__header">
-          <h2>{title}</h2>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => ref.current?.close()}
-            aria-label="Close"
-          >
+          <h2 id={titleId}>{title}</h2>
+          <IconButton label="Close" onClick={() => ref.current?.close()}>
             <CloseIcon />
-          </button>
+          </IconButton>
         </header>
         {children}
       </div>

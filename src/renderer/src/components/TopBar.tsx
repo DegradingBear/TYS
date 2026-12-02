@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useNav, type Route } from '../nav'
 import { useAppSettings } from '../settings/appSettings'
 import { GearIcon } from '../chat/icons'
+import { IconButton } from './IconButton'
 
 export interface Crumb {
   label: string
@@ -36,15 +37,9 @@ export function TopBar({
       </nav>
       <div className="topbar__actions">
         {children}
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={openSettings}
-          aria-label="Settings"
-          title="Settings (⌘,)"
-        >
+        <IconButton label="Settings" shortcut="⌘," onClick={openSettings}>
           <GearIcon />
-        </button>
+        </IconButton>
       </div>
     </header>
   )

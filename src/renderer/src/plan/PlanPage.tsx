@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { PlanItem, PlanState } from '../../../shared/plan'
+import { openWidget, plannerOwesReply, type PlanItem, type PlanState } from '../../../shared/plan'
 import { SendIcon, StopIcon } from '../chat/icons'
 import { TopBar } from '../components/TopBar'
 import { Markdown } from '../markdown/Markdown'
@@ -26,7 +26,8 @@ function groupItems(items: PlanItem[]): Group[] {
 export function PlanPage({ goalId }: { goalId: string }): React.JSX.Element {
   const { navigate } = useNav()
   const [state, setState] = useState<PlanState | null>(null)
-  const [streaming, setStreaming] = useState('')
+  // The planner message currently streaming (its full text so far), ahead of what's saved.
+  const [live, setLive] = useState<{ itemId: string; text: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [mapOpen, setMapOpen] = useState(true)
@@ -34,25 +35,30 @@ export function PlanPage({ goalId }: { goalId: string }): React.JSX.Element {
   const stick = useRef(true)
 
   useEffect(() => {
-    void window.api.plan.get(goalId).then(setState)
+    // Refreshes can resolve out of order: only the newest request may update the page.
+    let latest = 0
+    const refresh = (after?: () => void): void => {
+      const seq = ++latest
+      void window.api.plan.get(goalId).then((s) => {
+        if (seq !== latest) return
+        setState(s)
+        after?.()
+      })
+    }
+    refresh()
     return window.api.plan.onEvent((ev) => {
       if (ev.goalId !== goalId) return
-      if (ev.type === 'delta') return setStreaming((s) => s + ev.text)
+      if (ev.type === 'delta') return setLive({ itemId: ev.itemId, text: ev.text })
       if (ev.type === 'error') setError(ev.message)
-      // Saved text replaces the live stream when the planner moves on to a tool or finishes.
-      if (ev.type === 'changed' || ev.type === 'done' || ev.type === 'error') {
-        void window.api.plan.get(goalId).then((s) => {
-          setState(s)
-          setStreaming('')
-        })
-      }
+      // The live text is only dropped once the run is over and the saved text is loaded.
+      refresh(ev.type === 'done' ? () => setLive(null) : undefined)
     })
   }, [goalId])
 
   useLayoutEffect(() => {
     const el = scroller.current
     if (el && stick.current) el.scrollTop = el.scrollHeight
-  }, [state, streaming])
+  }, [state, live])
 
   const send = async (reply: {
     text?: string
@@ -81,13 +87,11 @@ export function PlanPage({ goalId }: { goalId: string }): React.JSX.Element {
   const busy = state.busy
   const items = state.items
   const lastPlanId = [...items].reverse().find((i) => i.kind === 'plan')?.id
-  // Only the newest unanswered widget can be clicked.
-  const lastItem = items[items.length - 1]
-  const openWidgetId =
-    !busy && lastItem && (lastItem.kind === 'spectrum' || lastItem.kind === 'choice')
-      ? lastItem.id
-      : null
-  const lastIsUser = lastItem?.role === 'user'
+  const openWidgetId = busy ? null : (openWidget(items)?.id ?? null)
+  const owesReply = plannerOwesReply(state)
+  const failure = error ?? state.run.error
+  // A streamed message whose saved item hasn't been loaded yet is shown at the end.
+  const liveUnlisted = live && !items.some((i) => i.id === live.itemId) ? live : null
   const groups = groupItems(items)
 
   return (
@@ -127,6 +131,7 @@ export function PlanPage({ goalId }: { goalId: string }): React.JSX.Element {
                   <PlanItemView
                     key={g.item.id}
                     item={g.item}
+                    liveText={live?.itemId === g.item.id ? live.text : undefined}
                     interactive={g.item.id === openWidgetId}
                     onPick={(index) => void send({ pick: { itemId: g.item.id, index } })}
                     canAccept={g.item.id === lastPlanId && !!state.draft && !busy}
@@ -134,18 +139,33 @@ export function PlanPage({ goalId }: { goalId: string }): React.JSX.Element {
                   />
                 )
               )}
-              {streaming ? (
+              {liveUnlisted ? (
                 <div className="plan-msg plan-msg--assistant">
-                  <Markdown content={streaming} />
+                  <Markdown content={liveUnlisted.text} streaming />
                 </div>
               ) : null}
-              {busy && !streaming ? <div className="plan-working">Working…</div> : null}
-              {!busy && error ? (
+              {busy && !live ? <div className="plan-working">Working…</div> : null}
+              {owesReply || (!busy && error) ? (
                 <div className="msg__retry">
-                  <span className="form__error">{error}</span>
-                  {lastIsUser ? (
-                    <button type="button" onClick={() => void window.api.plan.retry(goalId)}>
-                      Retry
+                  <span className={failure ? 'form__error' : 'muted'}>
+                    {failure ??
+                      (state.run.state === 'interrupted'
+                        ? 'The planner was interrupted.'
+                        : 'The planner hasn’t replied yet.')}
+                  </span>
+                  {owesReply ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null)
+                        void window.api.plan
+                          .retry(goalId)
+                          .catch((e: unknown) =>
+                            setError(e instanceof Error ? e.message : String(e))
+                          )
+                      }}
+                    >
+                      {state.run.state === 'error' ? 'Retry' : 'Resume'}
                     </button>
                   ) : null}
                 </div>
@@ -221,12 +241,15 @@ export function PlanPage({ goalId }: { goalId: string }): React.JSX.Element {
 
 function PlanItemView({
   item,
+  liveText,
   interactive,
   onPick,
   canAccept,
   onAccept
 }: {
   item: PlanItem
+  /** Streaming text for this message, ahead of the saved content. */
+  liveText?: string
   interactive: boolean
   onPick: (index: number) => void
   canAccept: boolean
@@ -238,7 +261,10 @@ function PlanItemView({
         <div className="plan-msg plan-msg--user">{item.content}</div>
       ) : (
         <div className="plan-msg plan-msg--assistant">
-          <Markdown content={item.content} />
+          <Markdown
+            content={liveText && liveText.length >= item.content.length ? liveText : item.content}
+            streaming={liveText !== undefined}
+          />
         </div>
       )
     case 'spectrum':

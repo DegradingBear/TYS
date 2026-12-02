@@ -167,7 +167,15 @@ export function plannerTools(db: Db, goalId: string, onChange: () => void): Agen
                 .array(z.object({ material_id: z.string(), use: z.string().max(300) }))
                 .max(10),
               sources: z
-                .array(z.object({ title: z.string().max(200), url: z.string().url() }))
+                .array(
+                  z.object({
+                    title: z.string().max(200),
+                    url: z
+                      .string()
+                      .url()
+                      .refine((u) => /^https?:\/\//i.test(u), 'Must be an http(s) URL')
+                  })
+                )
                 .max(10)
             })
           )

@@ -4,6 +4,8 @@ import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
 import { promisify } from 'util'
+import { z } from 'zod'
+import { handle, NoArgs } from './ipc'
 import { API_MODEL, type ProviderId, type SettingsUpdate, type SettingsView } from '../shared/chat'
 
 interface StoredSettings {
@@ -48,11 +50,16 @@ export async function getSettingsView(): Promise<SettingsView> {
   }
 }
 
+const SettingsUpdateSchema: z.ZodType<SettingsUpdate> = z.object({
+  provider: z.enum(['api', 'claude-code']).optional(),
+  apiKey: z.string().trim().min(1).max(500).nullable().optional()
+})
+
 export async function updateSettings(update: SettingsUpdate): Promise<SettingsView> {
   const s = load()
-  if (update.provider === 'api' || update.provider === 'claude-code') s.provider = update.provider
+  if (update.provider) s.provider = update.provider
   if (update.apiKey === null) delete s.apiKeyEncrypted
-  else if (typeof update.apiKey === 'string' && update.apiKey.trim()) {
+  else if (update.apiKey) {
     if (!safeStorage.isEncryptionAvailable()) {
       throw new Error('Secure storage is not available on this system, so the key cannot be saved.')
     }
@@ -92,4 +99,10 @@ export async function findClaudeExecutable(): Promise<string | null> {
   }
   cachedClaudePath = found
   return found
+}
+
+/** IPC for the Settings dialog. */
+export function registerSettingsIpc(): void {
+  handle('settings:get', NoArgs, () => getSettingsView())
+  handle('settings:update', z.tuple([SettingsUpdateSchema]), ([update]) => updateSettings(update))
 }

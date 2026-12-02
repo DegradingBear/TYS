@@ -36,7 +36,7 @@ function readPrompt(path: string, depth = 0): string {
 /** Loads `prompts/<path>` and fills in its {{placeholders}}. */
 export function renderPrompt(path: string, vars: Record<string, string> = {}): string {
   const text = readPrompt(path).replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, key: string) => {
-    if (!(key in vars)) throw new Error(`Prompt ${path} needs a value for {{${key}}}`)
+    if (!Object.hasOwn(vars, key)) throw new Error(`Prompt ${path} needs a value for {{${key}}}`)
     return vars[key]
   })
   return text.trim()

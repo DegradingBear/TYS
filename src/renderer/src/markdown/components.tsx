@@ -1,10 +1,14 @@
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ComponentType } from 'react'
 import type { Components } from 'react-markdown'
 import type { CustomTagName } from './customTags'
-import { Answer, Callout, Hint, MdLink, MdTable, Term } from './TutorTags'
+import { Answer, Callout, Hint, MdLink, MdTable, Term, type CustomTagProps } from './TutorTags'
 
-/** Every tag in CUSTOM_TAGS must have a component here (enforced by the Record type). */
-const customComponents: Record<CustomTagName, (props: never) => React.JSX.Element> = {
+/**
+ * Every tag in CUSTOM_TAGS must have a component here, and each component's props are
+ * derived from that tag's allowed attributes (renaming an attribute in customTags.ts is
+ * a type error here until the component is updated).
+ */
+const customComponents: { [N in CustomTagName]: ComponentType<CustomTagProps<N>> } = {
   callout: Callout,
   hint: Hint,
   answer: Answer,
@@ -16,12 +20,13 @@ const customComponents: Record<CustomTagName, (props: never) => React.JSX.Elemen
  * id prefix, so footnotes and anchors in different messages don't collide.
  */
 export function createMarkdownComponents(idPrefix: string): Components {
-  // react-markdown's Components type only knows intrinsic HTML elements, so the custom tags need a cast.
-  return {
+  const intrinsic: Components = {
     a: (props: Omit<ComponentProps<typeof MdLink>, 'idPrefix'>) => (
       <MdLink {...props} idPrefix={idPrefix} />
     ),
-    table: MdTable,
-    ...customComponents
-  } as unknown as Components
+    table: MdTable
+  }
+  // react-markdown's Components type only lists intrinsic HTML elements; the custom tags
+  // are rendered the same way (by tag name), so this one assertion widens the key set.
+  return { ...intrinsic, ...customComponents } as Components
 }

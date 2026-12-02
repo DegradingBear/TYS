@@ -67,7 +67,7 @@ describe('custom tags', () => {
     const html = render('A <term def="divisible only by 1 and itself">prime</term> like $7$.')
     expect(html).toContain('class="md-term"')
     expect(html).toContain('title="divisible only by 1 and itself"')
-    expect(html).toMatch(/<p>A <span class="md-term"/)
+    expect(html).toMatch(/<p>A <dfn class="md-term"/)
     expect(countKatex(html)).toBe(1)
   })
 
@@ -80,6 +80,22 @@ describe('custom tags', () => {
     const html = render('1. Step one\n   <hint>Use $a$</hint>\n2. Step two')
     expect(html).toMatch(/<ol>[\s\S]*<li>[\s\S]*md-reveal[\s\S]*<\/li>[\s\S]*<li>[\s\S]*Step two/)
     expect((html.match(/<ol>/g) ?? []).length).toBe(1)
+  })
+})
+
+describe('streaming', () => {
+  it.each([
+    ['unclosed display math', 'Here: $$\\frac{1}{'],
+    ['unclosed inline math', 'So $x^'],
+    ['unclosed answer tag', 'Try it. <answer>$x = '],
+    ['half a tag', 'A <hin'],
+    ['unclosed code fence', '```python\nprint(']
+  ])('renders partial input without throwing: %s', (_name, partial) => {
+    expect(() => renderToStaticMarkup(<Markdown content={partial} streaming />)).not.toThrow()
+  })
+
+  it('renders the full content when not streaming', () => {
+    expect(render('**done**')).toContain('<strong>done</strong>')
   })
 })
 

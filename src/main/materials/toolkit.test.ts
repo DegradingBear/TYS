@@ -1,18 +1,25 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { cpSync, mkdtempSync, readFileSync, readdirSync, truncateSync, writeFileSync } from 'fs'
+import { readFile, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+import type { AgentTool } from '../agent/types'
 import { openDatabase, type Db } from '../db/client'
 import * as repo from '../db/repo'
-import { executeMaterialsTool, materialsApiTools } from './apiTools'
-import { attachFiles } from './attach'
-import { createMaterialsMcpServer, MATERIALS_MCP_TOOL_NAMES } from './mcp'
+import { materialsAgentTools } from './agentTools'
+import { attachFiles, MAX_FILE_BYTES, MAX_MATERIAL_TEXT_CHARS } from './attach'
+import { extractPdfText, PAGE_BREAK } from './pdf'
 import { makeTestPdf } from './testPdf'
 import { createMaterialsToolkit, parsePages } from './toolkit'
 
+// The worker entry only exists in the electron-vite build; extract in-process in tests.
+vi.mock('./pdfInWorker', () => ({
+  extractPdfInWorker: async (path: string) => extractPdfText(await readFile(path))
+}))
+
 const MIGRATIONS = resolve(__dirname, '../../../drizzle')
 const tmp = mkdtempSync(join(tmpdir(), 'tyss-materials-'))
-afterAll(() => rmSync(tmp, { recursive: true, force: true }))
+afterAll(() => rm(tmp, { recursive: true, force: true }))
 
 const fresh = (): Db => openDatabase(':memory:', MIGRATIONS)
 
@@ -39,7 +46,7 @@ function setup(): {
       'Question 1 projectile motion',
       'Question 2 energy conservation',
       'Question 3 circular motion'
-    ].join('\f'),
+    ].join(PAGE_BREAK),
     description: 'Past paper 2023'
   })
   const scheme = repo.addFileMaterial(db, goal, {
@@ -62,6 +69,8 @@ function setup(): {
   return { db, goal, other, paper, scheme, note, secret }
 }
 
+const store = (): string => mkdtempSync(join(tmp, 'store-'))
+
 describe('materials in the database', () => {
   it('stores and updates descriptions and page counts', () => {
     const { db, goal, paper, note } = setup()
@@ -71,12 +80,39 @@ describe('materials in the database', () => {
       pageCount: 3,
       hasText: true
     })
-    repo.updateMaterial(db, note, { name: '  Notes v2 ', description: ' Revision notes ' })
+    expect(
+      repo.updateMaterial(db, note, { name: '  Notes v2 ', description: ' Revision notes ' })
+    ).toBe(true)
     expect(repo.getGoal(db, goal)!.materials.find((m) => m.id === note)).toMatchObject({
       name: 'Notes v2',
       description: 'Revision notes',
       pageCount: null
     })
+    expect(repo.updateMaterial(db, 'missing', { name: 'x' })).toBe(false)
+  })
+
+  it('lists materials without loading their full text', () => {
+    const { db, goal } = setup()
+    repo.addTextMaterial(db, goal, 'Huge', 'y'.repeat(100_000))
+    const huge = repo.getGoal(db, goal)!.materials.find((m) => m.name === 'Huge')!
+    expect(huge.preview).toHaveLength(280)
+    expect(huge.hasText).toBe(true)
+    expect(Object.keys(huge)).not.toContain('textContent')
+    expect(repo.countMaterials(db, goal)).toBe(4)
+  })
+
+  it('never stores blank text', () => {
+    const { db, goal } = setup()
+    const blank = repo.addFileMaterial(db, goal, {
+      name: 'scan.pdf',
+      filePath: 's.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 1,
+      text: '  \n ',
+      pageCount: 2
+    })
+    expect(repo.getGoal(db, goal)!.materials.find((m) => m.id === blank)!.hasText).toBe(false)
+    expect(() => repo.addTextMaterial(db, goal, 'Empty', '   ')).toThrow(/needs some text/)
   })
 
   it('upgrades a database created before descriptions existed', () => {
@@ -89,16 +125,16 @@ describe('materials in the database', () => {
 
     const file = join(tmp, 'upgrade.db')
     const v0 = openDatabase(file, old)
-    const g = v0.$client
-      .prepare(
-        "insert into goals (id, title, created_at, updated_at) values ('g', 'Old goal', 0, 0) returning id"
-      )
-      .get() as { id: string }
     v0.$client
       .prepare(
-        "insert into goal_materials (id, goal_id, kind, name, text_content, position, created_at) values ('m', ?, 'text', 'Old note', 'hello', 0, 0)"
+        "insert into goals (id, title, created_at, updated_at) values ('g', 'Old goal', 0, 0)"
       )
-      .run(g.id)
+      .run()
+    v0.$client
+      .prepare(
+        "insert into goal_materials (id, goal_id, kind, name, text_content, position, created_at) values ('m', 'g', 'text', 'Old note', 'hello', 0, 0)"
+      )
+      .run()
     v0.$client.close()
 
     const v1 = openDatabase(file, MIGRATIONS)
@@ -117,7 +153,15 @@ describe('materials toolkit', () => {
     const items = createMaterialsToolkit(db, goal).list()
     expect(items.map((m) => m.name)).toEqual(['paper-2023.pdf', 'ms-2023.pdf', 'Teacher notes'])
     expect(items.some((m) => m.id === secret)).toBe(false)
-    expect(items[0]).toMatchObject({ kind: 'file', pageCount: 3, hasText: true })
+    expect(items[0]).toMatchObject({ kind: 'file', pageCount: 3, pagesWithText: 3, hasText: true })
+    expect(items[2]).toMatchObject({ kind: 'text', pagesWithText: 1 })
+  })
+
+  it('looks up names within the goal only', () => {
+    const { db, goal, paper, secret } = setup()
+    const kit = createMaterialsToolkit(db, goal)
+    expect(kit.nameOf(paper)).toBe('paper-2023.pdf')
+    expect(kit.nameOf(secret)).toBeNull()
   })
 
   it('ranks name/description matches above text matches', () => {
@@ -126,8 +170,17 @@ describe('materials toolkit', () => {
     // "past paper" is the description of `paper` and only appears in the text of `scheme`.
     expect(hits[0].id).toBe(paper)
     expect(hits[0].matchedIn).toContain('description')
-    expect(hits.map((h) => h.id)).toContain(scheme)
     expect(hits.find((h) => h.id === scheme)!.matchedIn).toEqual(['text'])
+  })
+
+  it('keeps any name/description match above any text-only match, however many terms', () => {
+    const db = fresh()
+    const goal = repo.createGoal(db, { title: 'g', description: '' })
+    const words = 'alpha beta gamma delta epsilon zeta eta'
+    const textOnly = repo.addTextMaterial(db, goal, 'Notes', `${words} `.repeat(30))
+    const named = repo.addTextMaterial(db, goal, 'Alpha sheet', 'unrelated')
+    const hits = createMaterialsToolkit(db, goal).search(words)
+    expect(hits.map((h) => h.id)).toEqual([named, textOnly])
   })
 
   it('reports the page and a snippet for text matches', () => {
@@ -135,6 +188,15 @@ describe('materials toolkit', () => {
     const [hit] = createMaterialsToolkit(db, goal).search('circular')
     expect(hit).toMatchObject({ id: paper, page: 3, matchedIn: ['text'] })
     expect(hit.snippet).toContain('circular motion')
+  })
+
+  it('finds non-ASCII terms case-insensitively with correct snippet offsets', () => {
+    const db = fresh()
+    const goal = repo.createGoal(db, { title: 'g', description: '' })
+    const id = repo.addTextMaterial(db, goal, 'Notizen', 'İİİ Übungsaufgabe zur Mechanik')
+    const [hit] = createMaterialsToolkit(db, goal).search('übungsaufgabe')
+    expect(hit.id).toBe(id)
+    expect(hit.snippet).toContain('Übungsaufgabe')
   })
 
   it('caps results and ignores other goals', () => {
@@ -156,6 +218,21 @@ describe('materials toolkit', () => {
     expect(kit.read(paper)).toContain('--- Page 1 ---')
     expect(kit.read(paper, { pages: '5' })).toMatch(/outside 1-3/)
     expect(kit.read(paper, { pages: 'two' })).toMatch(/Invalid page range/)
+  })
+
+  it('says when only some pages of a document were kept', () => {
+    const { db, goal } = setup()
+    const big = repo.addFileMaterial(db, goal, {
+      name: 'book.pdf',
+      filePath: 'k.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 1,
+      pageCount: 400,
+      text: ['p1', 'p2'].join(PAGE_BREAK)
+    })
+    const kit = createMaterialsToolkit(db, goal)
+    expect(kit.read(big)).toMatch(/kept only for pages 1-2 of 400/)
+    expect(kit.list().find((m) => m.id === big)).toMatchObject({ pageCount: 400, pagesWithText: 2 })
   })
 
   it('truncates long reads with a note', () => {
@@ -192,48 +269,34 @@ describe('materials toolkit', () => {
   })
 })
 
-describe('tool adapters', () => {
-  it('exposes the same three tools to the Claude API', async () => {
+describe('materials agent tools', () => {
+  const call = async (tools: AgentTool[], name: string, input: unknown): Promise<string> => {
+    const prepared = tools.find((t) => t.name === name)!.prepare(input)
+    if (!prepared.ok) throw new Error(prepared.error)
+    return prepared.run()
+  }
+
+  it('exposes list, search and read with activity labels', async () => {
     const { db, goal, paper } = setup()
-    const tools = materialsApiTools(db, goal)
+    const tools = materialsAgentTools(db, goal)
     expect(tools.map((t) => t.name)).toEqual([
       'list_materials',
       'search_materials',
       'read_material'
     ])
-    const read = tools.find((t) => t.name === 'read_material')!
-    expect((read as unknown as { input_schema: unknown }).input_schema).toMatchObject({
-      type: 'object',
-      required: ['material_id']
-    })
-    const out = await read.run({ material_id: paper, pages: '1' })
-    expect(out).toContain('Question 1 projectile motion')
+    const read = tools[2].prepare({ material_id: paper, pages: '1' })
+    expect(read).toMatchObject({ ok: true, label: 'Reading "paper-2023.pdf", pages 1' })
+    expect(await call(tools, 'read_material', { material_id: paper, pages: '1' })).toContain(
+      'Question 1 projectile motion'
+    )
+    expect(await call(tools, 'search_materials', { query: 'mark scheme' })).toContain('ms-2023.pdf')
   })
 
-  it('validates input in the manual-loop executor', () => {
-    const { db, goal, paper } = setup()
-    expect(
-      executeMaterialsTool(db, goal, 'read_material', { material_id: paper, pages: '2' })
-    ).toMatchObject({
-      isError: false
-    })
-    expect(executeMaterialsTool(db, goal, 'read_material', { pages: '2' }).isError).toBe(true)
-    expect(
-      executeMaterialsTool(db, goal, 'search_materials', { query: 'x', limit: 999 }).isError
-    ).toBe(true)
-    expect(executeMaterialsTool(db, goal, 'delete_everything', {}).isError).toBe(true)
-  })
-
-  it('builds an in-process MCP server for Claude Code', async () => {
+  it('validates tool input', () => {
     const { db, goal } = setup()
-    const server = await createMaterialsMcpServer(db, goal)
-    expect(server).toMatchObject({ type: 'sdk', name: 'materials' })
-    expect(server.instance).toBeDefined()
-    expect(MATERIALS_MCP_TOOL_NAMES).toEqual([
-      'mcp__materials__list_materials',
-      'mcp__materials__search_materials',
-      'mcp__materials__read_material'
-    ])
+    const [, search, read] = materialsAgentTools(db, goal)
+    expect(read.prepare({ pages: '2' }).ok).toBe(false)
+    expect(search.prepare({ query: 'x', limit: 999 }).ok).toBe(false)
   })
 })
 
@@ -243,12 +306,25 @@ describe('attaching files', () => {
     const goal = repo.createGoal(db, { title: 'g', description: '' })
     const src = join(tmp, 'paper.pdf')
     writeFileSync(src, makeTestPdf(['Section A: kinematics', 'Section B: dynamics']))
-    const dir = mkdtempSync(join(tmp, 'store-'))
+    const dir = store()
 
-    const [file] = await attachFiles(db, goal, [src], dir)
-    expect(file).toMatchObject({ name: 'paper.pdf', pageCount: 2, hasText: true })
-    const kit = createMaterialsToolkit(db, goal)
-    expect(kit.read(file.id, { pages: '2' })).toContain('Section B: dynamics')
+    const { attached, skipped } = await attachFiles(db, goal, [src], dir)
+    expect(skipped).toEqual([])
+    expect(attached[0]).toMatchObject({ name: 'paper.pdf', pageCount: 2, hasText: true })
+    expect(readdirSync(dir)).toHaveLength(1)
+    expect(createMaterialsToolkit(db, goal).read(attached[0].id, { pages: '2' })).toContain(
+      'Section B: dynamics'
+    )
+  })
+
+  it('reads text files as-is', async () => {
+    const db = fresh()
+    const goal = repo.createGoal(db, { title: 'g', description: '' })
+    const src = join(tmp, 'notes.md')
+    writeFileSync(src, '# Kinematics\nsuvat equations')
+    const { attached } = await attachFiles(db, goal, [src], store())
+    expect(attached[0]).toMatchObject({ name: 'notes.md', pageCount: null, hasText: true })
+    expect(createMaterialsToolkit(db, goal).read(attached[0].id)).toContain('suvat equations')
   })
 
   it('still attaches a PDF whose text cannot be extracted', async () => {
@@ -256,8 +332,56 @@ describe('attaching files', () => {
     const goal = repo.createGoal(db, { title: 'g', description: '' })
     const src = join(tmp, 'broken.pdf')
     writeFileSync(src, 'not really a pdf')
-    const [file] = await attachFiles(db, goal, [src], mkdtempSync(join(tmp, 'store-')))
-    expect(file).toMatchObject({ name: 'broken.pdf', pageCount: null, hasText: false })
+    const { attached } = await attachFiles(db, goal, [src], store())
+    expect(attached[0]).toMatchObject({ name: 'broken.pdf', pageCount: null, hasText: false })
     expect(repo.getGoal(db, goal)!.materials).toHaveLength(1)
+  })
+
+  it('skips oversized and missing files, reports why, and attaches the rest', async () => {
+    const db = fresh()
+    const goal = repo.createGoal(db, { title: 'g', description: '' })
+    const big = join(tmp, 'huge.pdf')
+    writeFileSync(big, '')
+    truncateSync(big, MAX_FILE_BYTES + 1) // sparse: no real disk use
+    const ok = join(tmp, 'ok.txt')
+    writeFileSync(ok, 'fine')
+    const dir = store()
+
+    const { attached, skipped } = await attachFiles(db, goal, [big, join(tmp, 'nope.txt'), ok], dir)
+    expect(attached.map((a) => a.name)).toEqual(['ok.txt'])
+    expect(skipped).toEqual([
+      { name: 'huge.pdf', reason: 'larger than 50 MB' },
+      { name: 'nope.txt', reason: "couldn't be read" }
+    ])
+    expect(readdirSync(dir)).toHaveLength(1)
+  })
+
+  it('removes the copied file when saving to the database fails', async () => {
+    const db = fresh()
+    const src = join(tmp, 'orphan.txt')
+    writeFileSync(src, 'text')
+    const dir = store()
+    // No such goal: the insert fails on the foreign key after the copy.
+    const { attached, skipped } = await attachFiles(db, 'missing-goal', [src], dir)
+    expect(attached).toEqual([])
+    expect(skipped).toEqual([{ name: 'orphan.txt', reason: "couldn't be saved" }])
+    expect(readdirSync(dir)).toEqual([])
+  })
+
+  it('keeps whole pages when a document has too much text', async () => {
+    const db = fresh()
+    const goal = repo.createGoal(db, { title: 'g', description: '' })
+    const page = 'p'.repeat(MAX_MATERIAL_TEXT_CHARS / 2 - 10)
+    const extractPdf = async (): Promise<{ text: string; pageCount: number }> => ({
+      text: [page, page, page].join(PAGE_BREAK),
+      pageCount: 3
+    })
+    const src = join(tmp, 'long.pdf')
+    writeFileSync(src, 'x')
+    const { attached } = await attachFiles(db, goal, [src], store(), { extractPdf })
+    const item = createMaterialsToolkit(db, goal)
+      .list()
+      .find((m) => m.id === attached[0].id)!
+    expect(item).toMatchObject({ pageCount: 3, pagesWithText: 2 })
   })
 })

@@ -23,6 +23,8 @@ export interface ChatSendResult {
 
 export type ChatEvent =
   | { requestId: string; type: 'delta'; text: string }
+  /** A step was retried: drop the last `length` characters of the streamed reply. */
+  | { requestId: string; type: 'reset'; length: number }
   | { requestId: string; type: 'done' }
   | { requestId: string; type: 'error'; message: string }
 

@@ -8,7 +8,7 @@ import type {
   SettingsView
 } from '../shared/chat'
 import type {
-  AttachedFile,
+  AttachResult,
   ChatSummary,
   GoalDetail,
   GoalSummary,
@@ -43,7 +43,7 @@ const api = {
     addText: (goalId: string, name: string, text: string, description = '') =>
       invoke<string>('materials:addText', goalId, name, text, description),
     /** Opens a file picker; returns the files that were attached. */
-    addFiles: (goalId: string) => invoke<AttachedFile[]>('materials:addFiles', goalId),
+    addFiles: (goalId: string) => invoke<AttachResult>('materials:addFiles', goalId),
     update: (id: string, update: MaterialUpdate) => invoke<void>('materials:update', id, update),
     remove: (id: string) => invoke<void>('materials:remove', id)
   },

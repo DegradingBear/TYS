@@ -11,26 +11,17 @@ import type {
   LessonDetail,
   LessonProgress,
   LessonSummary,
-  MaterialView,
   NewGoalInput,
   NewLessonInput,
   StoredMessage
 } from '../../shared/data'
 import type { Db } from './client'
-import {
-  chatMessages,
-  chats,
-  goalMaterials,
-  goals,
-  learnerProfile,
-  lessons,
-  type Chat
-} from './schema'
+import { addTextMaterial, listMaterials, materialFilePaths } from './materialsRepo'
+import { chatMessages, chats, goals, learnerProfile, lessons, type Chat } from './schema'
 
-const PREVIEW_CHARS = 280
-
-/** The database or an open transaction on it. */
-type Conn = Db | Parameters<Parameters<Db['transaction']>[0]>[0]
+// Materials live in their own module; re-exported so callers can keep using `repo.*`.
+export * from './materialsRepo'
+export type { Conn } from './conn'
 
 // ---------- goals ----------
 
@@ -94,123 +85,10 @@ export function updateGoal(db: Db, goalId: string, update: GoalUpdate): void {
 /** Deletes a goal with its materials, lessons and chats. Returns the material files to remove from disk. */
 export function deleteGoal(db: Db, goalId: string): string[] {
   return db.transaction((tx) => {
-    const files = tx
-      .select({ filePath: goalMaterials.filePath })
-      .from(goalMaterials)
-      .where(eq(goalMaterials.goalId, goalId))
-      .all()
-      .flatMap((m) => (m.filePath ? [m.filePath] : []))
+    const files = materialFilePaths(tx, goalId)
     tx.delete(goals).where(eq(goals.id, goalId)).run()
     return files
   })
-}
-
-// ---------- materials ----------
-
-function listMaterials(db: Db, goalId: string): MaterialView[] {
-  return db
-    .select()
-    .from(goalMaterials)
-    .where(eq(goalMaterials.goalId, goalId))
-    .orderBy(asc(goalMaterials.position))
-    .all()
-    .map((m) => ({
-      id: m.id,
-      kind: m.kind,
-      name: m.name,
-      description: m.description,
-      preview: m.textContent ? m.textContent.slice(0, PREVIEW_CHARS) : null,
-      hasText: m.textContent !== null && m.textContent.trim() !== '',
-      mimeType: m.mimeType,
-      sizeBytes: m.sizeBytes,
-      pageCount: m.pageCount,
-      createdAt: m.createdAt
-    }))
-}
-
-function nextMaterialPosition(db: Conn, goalId: string): number {
-  const row = db
-    .select({ max: max(goalMaterials.position) })
-    .from(goalMaterials)
-    .where(eq(goalMaterials.goalId, goalId))
-    .get()
-  return (row?.max ?? -1) + 1
-}
-
-export function addTextMaterial(
-  db: Conn,
-  goalId: string,
-  name: string,
-  text: string,
-  description = ''
-): string {
-  return db
-    .insert(goalMaterials)
-    .values({
-      goalId,
-      kind: 'text',
-      name,
-      description: description.trim(),
-      textContent: text,
-      position: nextMaterialPosition(db, goalId)
-    })
-    .returning({ id: goalMaterials.id })
-    .get().id
-}
-
-export function addFileMaterial(
-  db: Db,
-  goalId: string,
-  file: {
-    name: string
-    filePath: string
-    mimeType: string | null
-    sizeBytes: number
-    text: string | null
-    pageCount?: number | null
-    description?: string
-  }
-): string {
-  return db
-    .insert(goalMaterials)
-    .values({
-      goalId,
-      kind: 'file',
-      name: file.name,
-      description: file.description?.trim() ?? '',
-      filePath: file.filePath,
-      mimeType: file.mimeType,
-      sizeBytes: file.sizeBytes,
-      pageCount: file.pageCount ?? null,
-      textContent: file.text,
-      position: nextMaterialPosition(db, goalId)
-    })
-    .returning({ id: goalMaterials.id })
-    .get().id
-}
-
-/** Renames a material or changes its description. */
-export function updateMaterial(
-  db: Db,
-  materialId: string,
-  update: { name?: string; description?: string }
-): void {
-  const values: Partial<typeof goalMaterials.$inferInsert> = {}
-  if (update.name !== undefined) values.name = update.name.trim()
-  if (update.description !== undefined) values.description = update.description.trim()
-  if (Object.keys(values).length) {
-    db.update(goalMaterials).set(values).where(eq(goalMaterials.id, materialId)).run()
-  }
-}
-
-/** Removes a material. Returns its file path (relative to the materials folder), if any. */
-export function removeMaterial(db: Db, materialId: string): string | null {
-  const row = db
-    .delete(goalMaterials)
-    .where(eq(goalMaterials.id, materialId))
-    .returning({ filePath: goalMaterials.filePath })
-    .get()
-  return row?.filePath ?? null
 }
 
 // ---------- lessons ----------

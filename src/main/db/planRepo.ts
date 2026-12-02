@@ -1,10 +1,14 @@
 /**
  * Database access for lesson planning: the planning conversation, the concept map, the
- * draft plan, and lesson feedback. Pure functions over a `Db` (no Electron imports).
+ * draft plan, planner run state, and lesson feedback. Pure functions (no Electron imports).
+ *
+ * Functions that open a transaction take a `Db`; the rest take a `Conn` so they can also
+ * run inside a caller's transaction.
  */
 import { and, asc, eq, inArray, max, sql } from 'drizzle-orm'
-import type { ConceptView, LessonSpec, PlanItem, PlanStatus } from '../../shared/plan'
+import type { ConceptView, LessonSpec, PlanItem, PlanRunState, PlanStatus } from '../../shared/plan'
 import type { Db } from './client'
+import type { Conn } from './conn'
 import {
   conceptPrereqs,
   concepts,
@@ -12,7 +16,8 @@ import {
   lessonFeedback,
   lessons,
   planMessages,
-  PLAN_MESSAGE_KINDS
+  PLAN_MESSAGE_KINDS,
+  PLAN_RUN_STATES
 } from './schema'
 
 type PlanKind = (typeof PLAN_MESSAGE_KINDS)[number]
@@ -28,8 +33,8 @@ export function createGoalFromPrompt(db: Db, prompt: string, intakeQuestion: str
       .values({ title: provisionalTitle(text), description: text, planStatus: 'planning' })
       .returning({ id: goals.id })
       .get()
-    appendPlanItem(tx as unknown as Db, goal.id, { role: 'user', kind: 'text', content: text })
-    appendPlanItem(tx as unknown as Db, goal.id, {
+    appendPlanItem(tx, goal.id, { role: 'user', kind: 'text', content: text })
+    appendPlanItem(tx, goal.id, {
       role: 'assistant',
       kind: 'text',
       content: intakeQuestion
@@ -48,18 +53,18 @@ export function provisionalTitle(prompt: string): string {
   return first.length > 60 ? `${first.slice(0, 57).trimEnd()}…` : first
 }
 
-export function setGoalTitle(db: Db, goalId: string, title: string): void {
+export function setGoalTitle(db: Conn, goalId: string, title: string): void {
   db.update(goals)
     .set({ title: title.trim().slice(0, 120) })
     .where(eq(goals.id, goalId))
     .run()
 }
 
-export function setPlanStatus(db: Db, goalId: string, status: PlanStatus): void {
+export function setPlanStatus(db: Conn, goalId: string, status: PlanStatus): void {
   db.update(goals).set({ planStatus: status }).where(eq(goals.id, goalId)).run()
 }
 
-export function listPlanItems(db: Db, goalId: string): PlanItem[] {
+export function listPlanItems(db: Conn, goalId: string): PlanItem[] {
   return db
     .select()
     .from(planMessages)
@@ -80,7 +85,7 @@ export function listPlanItems(db: Db, goalId: string): PlanItem[] {
 }
 
 export function appendPlanItem(
-  db: Db,
+  db: Conn,
   goalId: string,
   item: { role: 'user' | 'assistant'; kind: PlanKind; content: string; data?: unknown }
 ): string {
@@ -103,20 +108,65 @@ export function appendPlanItem(
     .get().id
 }
 
-export function getPlanItem(db: Db, goalId: string, itemId: string): PlanItem | null {
+export function getPlanItem(db: Conn, goalId: string, itemId: string): PlanItem | null {
   return listPlanItems(db, goalId).find((i) => i.id === itemId) ?? null
 }
 
-export function setPlanItemData(db: Db, itemId: string, data: unknown): void {
+export function setPlanItemData(db: Conn, itemId: string, data: unknown): void {
   db.update(planMessages)
     .set({ data: JSON.stringify(data) })
     .where(eq(planMessages.id, itemId))
     .run()
 }
 
+/** Updates a message's text (the planner's in-progress text is saved as it streams). */
+export function setPlanItemContent(db: Conn, itemId: string, content: string): void {
+  db.update(planMessages).set({ content }).where(eq(planMessages.id, itemId)).run()
+}
+
+export function deletePlanItem(db: Conn, itemId: string): void {
+  db.delete(planMessages).where(eq(planMessages.id, itemId)).run()
+}
+
+// ---------- planner run state ----------
+
+export function getPlanRun(
+  db: Conn,
+  goalId: string
+): { state: PlanRunState; error: string | null } {
+  const row = db
+    .select({ state: goals.planRunState, error: goals.planRunError })
+    .from(goals)
+    .where(eq(goals.id, goalId))
+    .get()
+  return row ?? { state: 'idle', error: null }
+}
+
+export function setPlanRun(
+  db: Conn,
+  goalId: string,
+  state: PlanRunState,
+  error: string | null = null
+): void {
+  if (!PLAN_RUN_STATES.includes(state)) throw new Error(`Invalid run state: ${state}`)
+  db.update(goals)
+    .set({ planRunState: state, planRunError: error })
+    .where(eq(goals.id, goalId))
+    .run()
+}
+
+/** At startup: a run still marked 'running' was cut off when the app quit. */
+export function markInterruptedRuns(db: Conn): number {
+  return db
+    .update(goals)
+    .set({ planRunState: 'interrupted', planRunError: null })
+    .where(eq(goals.planRunState, 'running'))
+    .run().changes
+}
+
 // ---------- concept map ----------
 
-export function getConceptMap(db: Db, goalId: string): ConceptView[] {
+export function getConceptMap(db: Conn, goalId: string): ConceptView[] {
   const rows = db
     .select()
     .from(concepts)
@@ -164,7 +214,7 @@ export function addConcepts(
   items: { title: string; why: string }[]
 ): AddedConcept[] {
   return db.transaction((tx) => {
-    const t = tx as unknown as Db
+    const t: Conn = tx
     const map = getConceptMap(t, goalId)
     let parentId: string | null = null
     if (neededFor !== 'goal') {
@@ -230,7 +280,7 @@ function dependsOn(map: ConceptView[], from: string, target: string): boolean {
   return false
 }
 
-export function setConceptsKnown(db: Db, goalId: string, ids: string[], known: boolean): number {
+export function setConceptsKnown(db: Conn, goalId: string, ids: string[], known: boolean): number {
   if (!ids.length) return 0
   return db
     .update(concepts)
@@ -239,7 +289,7 @@ export function setConceptsKnown(db: Db, goalId: string, ids: string[], known: b
     .run().changes
 }
 
-export function removeConcept(db: Db, goalId: string, id: string): boolean {
+export function removeConcept(db: Conn, goalId: string, id: string): boolean {
   return (
     db
       .delete(concepts)
@@ -250,12 +300,12 @@ export function removeConcept(db: Db, goalId: string, id: string): boolean {
 
 // ---------- draft plan ----------
 
-export function getPlanDraft(db: Db, goalId: string): LessonSpec[] | null {
+export function getPlanDraft(db: Conn, goalId: string): LessonSpec[] | null {
   const row = db.select({ draft: goals.planDraft }).from(goals).where(eq(goals.id, goalId)).get()
   return row?.draft ? (JSON.parse(row.draft) as LessonSpec[]) : null
 }
 
-export function setPlanDraft(db: Db, goalId: string, draft: LessonSpec[]): void {
+export function setPlanDraft(db: Conn, goalId: string, draft: LessonSpec[]): void {
   db.update(goals)
     .set({ planDraft: JSON.stringify(draft) })
     .where(eq(goals.id, goalId))
@@ -269,7 +319,7 @@ export function setPlanDraft(db: Db, goalId: string, draft: LessonSpec[]): void 
  */
 export function acceptPlan(db: Db, goalId: string): number {
   return db.transaction((tx) => {
-    const t = tx as unknown as Db
+    const t: Conn = tx
     const draft = getPlanDraft(t, goalId)
     if (!draft?.length) throw new Error('There is no proposed plan to accept.')
     t.delete(lessons)
@@ -311,7 +361,7 @@ export function acceptPlan(db: Db, goalId: string): number {
 
 // ---------- lesson feedback ----------
 
-export function addLessonFeedback(db: Db, lessonId: string, content: string): string {
+export function addLessonFeedback(db: Conn, lessonId: string, content: string): string {
   return db
     .insert(lessonFeedback)
     .values({ lessonId, content: content.trim() })
@@ -321,7 +371,7 @@ export function addLessonFeedback(db: Db, lessonId: string, content: string): st
 
 /** All feedback left on a goal's lessons, oldest first, for the next lesson writer. */
 export function listGoalFeedback(
-  db: Db,
+  db: Conn,
   goalId: string
 ): { lessonTitle: string; content: string; createdAt: number }[] {
   return db

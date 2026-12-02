@@ -1,11 +1,11 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 import type { ChatTurn, ProviderId } from '../../shared/chat'
 
 /**
- * A tool the model can call, defined once and run by either provider: the Claude API
- * (as a client tool in a streaming tool loop) or Claude Code (as an in-process MCP tool).
+ * How a tool is written: a zod shape plus functions over the parsed arguments. Pass it to
+ * `defineTool`, which checks the types and turns it into an `AgentTool`.
  */
-export interface AgentTool<S extends z.ZodRawShape = z.ZodRawShape> {
+export interface AgentToolSpec<S extends z.ZodRawShape> {
   name: string
   description: string
   shape: S
@@ -16,8 +16,43 @@ export interface AgentTool<S extends z.ZodRawShape = z.ZodRawShape> {
   describe?: (args: z.infer<z.ZodObject<S>>) => string
 }
 
-export function defineTool<S extends z.ZodRawShape>(tool: AgentTool<S>): AgentTool {
-  return tool as unknown as AgentTool
+/** Result of validating a model's input for a tool. */
+export type PreparedCall =
+  { ok: true; label: string; run: () => Promise<string> } | { ok: false; error: string }
+
+/**
+ * A tool the model can call, run by either provider: the Claude API (client tool in a
+ * streaming tool loop) or Claude Code (in-process MCP tool).
+ *
+ * The argument type is erased here so tools with different shapes fit in one list:
+ * `prepare` validates the raw input against `shape` and closes over the typed spec.
+ */
+export interface AgentTool {
+  name: string
+  description: string
+  shape: z.ZodRawShape
+  endsTurn: boolean
+  prepare: (input: unknown) => PreparedCall
+}
+
+export function defineTool<S extends z.ZodRawShape>(spec: AgentToolSpec<S>): AgentTool {
+  const schema = z.object(spec.shape)
+  return {
+    name: spec.name,
+    description: spec.description,
+    shape: spec.shape,
+    endsTurn: spec.endsTurn ?? false,
+    prepare: (input) => {
+      const parsed = schema.safeParse(input ?? {})
+      if (!parsed.success) return { ok: false, error: `Invalid input: ${parsed.error.message}` }
+      const args = parsed.data
+      return {
+        ok: true,
+        label: spec.describe?.(args) ?? `Using ${spec.name}`,
+        run: async () => spec.run(args)
+      }
+    }
+  }
 }
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh'
@@ -32,8 +67,19 @@ export interface RunAgentOptions {
   web: boolean
   effort: Effort
   signal: AbortSignal
-  /** Streamed reply text. Separate steps of a multi-step turn are joined with a blank line. */
+  /**
+   * Streamed reply text, live. Separate steps of a multi-step turn are joined with a
+   * blank line.
+   */
   onText: (text: string) => void
+  /**
+   * A step was retried (dropped connection, unparseable streamed tool input), so the
+   * text streamed during it is void: `discarded` is exactly the text passed to `onText`
+   * since the step began. Callers that accumulate text must remove it from the end of
+   * what they have, e.g. `reply = reply.slice(0, reply.length - discarded.length)`, and
+   * update anything already shown. Without this callback, the retried text is repeated.
+   */
+  onStepReset?: (discarded: string) => void
   /** Called before each tool call (including web searches) with a short label. */
   onActivity?: (label: string) => void
   /** Upper bound on model steps (requests) in one turn. */
@@ -47,6 +93,20 @@ export interface RunAgentResult {
   sessionId?: string
   /** The turn ended because a tool that waits for the learner was called. */
   endedByTool: boolean
+  /**
+   * The final reply hit the output-token limit and is cut off mid-text. The text is still
+   * delivered; callers should tell the learner (e.g. append "(reply cut off)").
+   */
+  truncated: boolean
 }
 
 export const DEFAULT_MAX_STEPS = 40
+
+/** Activity-feed label for a web search or fetch, shared by both providers. */
+export function describeWebTool(kind: 'search' | 'fetch', input: unknown): string {
+  const { query, url } = (input ?? {}) as { query?: unknown; url?: unknown }
+  if (kind === 'search') {
+    return typeof query === 'string' && query ? `Searching the web: ${query}` : 'Searching the web'
+  }
+  return typeof url === 'string' && url ? `Reading ${url}` : 'Reading a web page'
+}

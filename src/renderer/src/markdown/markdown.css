@@ -209,6 +209,7 @@
 
 /* <term> */
 .md .md-term {
+  font-style: normal;
   text-decoration: underline dotted;
   text-underline-offset: 3px;
   cursor: help;

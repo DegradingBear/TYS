@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChatSummary, StoredMessage } from '../../../shared/data'
+import type { ChatSummary } from '../../../shared/data'
+import {
+  applyChatEvent,
+  fromStored,
+  needsRetry,
+  startReply,
+  type ChatMessage
+} from './chatMessages'
 
-export interface ChatMessage {
-  id: string
-  role: 'user' | 'assistant'
-  content: string
-  status: 'streaming' | 'done' | 'error'
-  error?: string
-}
+export type { ChatMessage } from './chatMessages'
 
 export interface LessonChat {
   chats: ChatSummary[]
@@ -15,7 +16,7 @@ export interface LessonChat {
   chatId: string | null
   messages: ChatMessage[]
   busy: boolean
-  /** The last message is the student's with no reply (e.g. a failed request). */
+  /** The last message is the learner's with no reply (e.g. a failed request). */
   awaitingReply: boolean
   openChat: (chatId: string | null) => void
   send: (text: string) => void
@@ -33,138 +34,93 @@ export function useLessonChat(lessonId: string): LessonChat {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
   const activeRequest = useRef<string | null>(null)
-  // Deltas arrive per token; buffer them and render at most once per frame.
-  const pending = useRef('')
-  const frame = useRef<number | null>(null)
+  // Read by `start`, so send/retry stay stable instead of changing with every message.
+  const chatIdRef = useRef(chatId)
+  useEffect(() => {
+    chatIdRef.current = chatId
+  }, [chatId])
 
-  const refreshChats = useCallback(async () => {
-    const list = await window.api.chats.list(lessonId)
-    setChats(list)
-    return list
-  }, [lessonId])
-
-  const loadMessages = useCallback(async (id: string | null) => {
+  /** Shows conversation `id` (or a new, empty one), unless superseded meanwhile. */
+  const load = useCallback(async (id: string | null, isLive: () => boolean = () => true) => {
     const stored = id ? await window.api.chats.messages(id) : []
+    if (!isLive()) return
     setChatId(id)
-    setMessages(stored.map(toChatMessage))
+    setMessages(stored.map(fromStored))
   }, [])
 
-  // Open the most recent conversation for this lesson.
+  // On opening a lesson, show its most recent conversation.
   useEffect(() => {
     let live = true
-    void window.api.chats.list(lessonId).then(async (list) => {
-      const first = list[0]?.id ?? null
-      const stored = first ? await window.api.chats.messages(first) : []
+    void window.api.chats.list(lessonId).then((list) => {
       if (!live) return
       setChats(list)
-      setChatId(first)
-      setMessages(stored.map(toChatMessage))
+      return load(list[0]?.id ?? null, () => live)
     })
     return () => {
       live = false
     }
-  }, [lessonId])
-
-  const flush = useCallback(() => {
-    frame.current = null
-    const text = pending.current
-    if (!text) return
-    pending.current = ''
-    setMessages((ms) => {
-      const last = ms[ms.length - 1]
-      if (!last || last.role !== 'assistant') return ms
-      return [...ms.slice(0, -1), { ...last, content: last.content + text }]
-    })
-  }, [])
+  }, [lessonId, load])
 
   useEffect(() => {
     return window.api.chat.onEvent((ev) => {
       if (ev.requestId !== activeRequest.current) return
-      if (ev.type === 'delta') {
-        pending.current += ev.text
-        if (frame.current === null) frame.current = requestAnimationFrame(flush)
-        return
+      setMessages((ms) => applyChatEvent(ms, ev))
+      if (ev.type === 'done' || ev.type === 'error') {
+        activeRequest.current = null
+        setBusy(false)
+        void window.api.chats.list(lessonId).then(setChats)
       }
-      if (frame.current !== null) cancelAnimationFrame(frame.current)
-      flush()
-      activeRequest.current = null
-      setBusy(false)
-      setMessages((ms) => {
-        const last = ms[ms.length - 1]
-        if (!last || last.role !== 'assistant') return ms
-        // An error leaves nothing saved for the reply: drop the empty bubble, keep the error.
-        const updated: ChatMessage =
-          ev.type === 'error'
-            ? { ...last, status: 'error', error: ev.message }
-            : { ...last, status: 'done' }
-        return [...ms.slice(0, -1), updated]
-      })
-      void refreshChats()
     })
-  }, [flush, refreshChats])
+  }, [lessonId])
 
+  /** Sends `text` (or, with null, retries the reply to the last message). */
   const start = useCallback(
-    (text: string | null, base: ChatMessage[]) => {
+    (text: string | null) => {
+      if (activeRequest.current) return
       const requestId = crypto.randomUUID()
       activeRequest.current = requestId
       setBusy(true)
-      const next = [...base]
-      if (text !== null)
-        next.push({ id: crypto.randomUUID(), role: 'user', content: text, status: 'done' })
-      next.push({ id: requestId, role: 'assistant', content: '', status: 'streaming' })
-      setMessages(next)
+      setMessages((ms) => startReply(ms, text, requestId))
       window.api.chat
-        .send({ requestId, lessonId, chatId, text })
+        .send({ requestId, lessonId, chatId: chatIdRef.current, text })
         .then((res) => setChatId(res.chatId))
         .catch((err: unknown) => {
+          // The request never started (e.g. invalid input): show it on the reply bubble.
           activeRequest.current = null
           setBusy(false)
-          setMessages((ms) => [
-            ...ms.slice(0, -1),
-            {
-              ...ms[ms.length - 1],
-              status: 'error',
-              error: err instanceof Error ? err.message : String(err)
-            }
-          ])
+          const message = err instanceof Error ? err.message : String(err)
+          setMessages((ms) => applyChatEvent(ms, { requestId, type: 'error', message }))
         })
     },
-    [lessonId, chatId]
+    [lessonId]
   )
-
-  const settled = messages.filter((m) => m.status !== 'error')
 
   const send = useCallback(
     (text: string) => {
-      if (!text.trim() || activeRequest.current) return
-      start(text.trim(), settled)
+      if (text.trim()) start(text.trim())
     },
-    [settled, start]
+    [start]
   )
-
-  const retry = useCallback(() => {
-    if (activeRequest.current) return
-    start(null, settled)
-  }, [settled, start])
-
+  const retry = useCallback(() => start(null), [start])
   const stop = useCallback(() => {
     if (activeRequest.current) void window.api.chat.cancel(activeRequest.current)
   }, [])
-
   const openChat = useCallback(
     (id: string | null) => {
-      if (activeRequest.current) return
-      void loadMessages(id)
+      if (!activeRequest.current) void load(id)
     },
-    [loadMessages]
+    [load]
   )
 
-  const last = messages[messages.length - 1]
-  const awaitingReply = !busy && !!chatId && (last?.role === 'user' || last?.status === 'error')
-
-  return { chats, chatId, messages, busy, awaitingReply, openChat, send, retry, stop }
-}
-
-function toChatMessage(m: StoredMessage): ChatMessage {
-  return { id: m.id, role: m.role, content: m.content, status: 'done' }
+  return {
+    chats,
+    chatId,
+    messages,
+    busy,
+    awaitingReply: !busy && chatId !== null && needsRetry(messages),
+    openChat,
+    send,
+    retry,
+    stop
+  }
 }

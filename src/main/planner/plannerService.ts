@@ -1,34 +1,26 @@
-import { BrowserWindow, dialog, ipcMain } from 'electron'
-import { existsSync, statSync } from 'fs'
-import { basename } from 'path'
-import type { NewGoalFromPrompt, PlanEvent, PlanReply, PlanState } from '../../shared/plan'
-import { runAgent } from '../agent/runAgent'
-import { getDb, materialsDir } from '../db'
+import { BrowserWindow } from 'electron'
+import { z } from 'zod'
+import { openWidget, type PlanState } from '../../shared/plan'
+import { getDb } from '../db'
 import * as plan from '../db/planRepo'
 import * as repo from '../db/repo'
-import { attachFiles, MAX_FILE_BYTES, MIME } from '../materials/attach'
-import { materialsAgentTools } from '../materials/agentTools'
+import { handle, Id as GoalId, NoArgs } from '../ipc'
 import { renderPrompt } from '../prompts'
-import { getSettingsView } from '../settings'
-import {
-  planStage,
-  renderConceptMap,
-  renderConversation,
-  renderDraft,
-  renderMaterials,
-  STAGE_TEXT
-} from './state'
-import { plannerTools } from './tools'
+import { broadcastPlanEvent } from './events'
+import { createGoalWithFiles, pickFiles } from './newGoal'
+import { cancelPlanner, isPlannerRunning, runPlanner } from './run'
 
 const MAX_PROMPT_CHARS = 20_000
 const MAX_FILES = 50
-const running = new Map<string, AbortController>()
 
-function broadcast(ev: PlanEvent): void {
-  for (const w of BrowserWindow.getAllWindows()) {
-    if (!w.webContents.isDestroyed()) w.webContents.send('plan:event', ev)
-  }
-}
+const Reply = z.union([
+  z.object({ pick: z.object({ itemId: z.string().min(1), index: z.number().int().min(0) }) }),
+  z.object({ text: z.string().trim().min(1, 'Nothing to send.').max(MAX_PROMPT_CHARS) })
+])
+const NewGoal = z.object({
+  prompt: z.string().trim().min(1, 'Describe what you want to learn.').max(MAX_PROMPT_CHARS),
+  filePaths: z.array(z.string().min(1)).max(MAX_FILES)
+})
 
 export function getPlanState(goalId: string): PlanState | null {
   const db = getDb()
@@ -41,143 +33,79 @@ export function getPlanState(goalId: string): PlanState | null {
     items: plan.listPlanItems(db, goalId),
     concepts: plan.getConceptMap(db, goalId),
     draft: plan.getPlanDraft(db, goalId),
-    busy: running.has(goalId)
+    busy: isPlannerRunning(goalId),
+    run: plan.getPlanRun(db, goalId)
   }
 }
 
-/** Runs the planner for one turn: from the current state to its next message, widget or plan. */
-async function runPlanner(goalId: string): Promise<void> {
-  if (running.has(goalId)) return
-  const controller = new AbortController()
-  running.set(goalId, controller)
-  broadcast({ goalId, type: 'changed' })
+/** A goal that exists and has no planner run in progress. */
+function idleGoal(id: string): string {
+  if (!repo.getGoal(getDb(), id)) throw new Error('Goal not found.')
+  if (isPlannerRunning(id)) throw new Error('The planner is still working.')
+  return id
+}
 
+/** Records the learner's reply: typed text, or a click on the widget that is open now. */
+export function recordReply(goalId: string, reply: z.infer<typeof Reply>): void {
   const db = getDb()
-  let segment = ''
-  // Text streams live; it's saved as a message whenever the planner switches to a tool.
-  const flush = (): void => {
-    if (segment.trim()) {
-      plan.appendPlanItem(db, goalId, { role: 'assistant', kind: 'text', content: segment.trim() })
-    }
-    segment = ''
+  if (!('pick' in reply)) {
+    plan.appendPlanItem(db, goalId, { role: 'user', kind: 'text', content: reply.text })
+    return
   }
-
-  try {
-    const goal = repo.getGoal(db, goalId)!
-    const items = plan.listPlanItems(db, goalId)
-    const draft = plan.getPlanDraft(db, goalId)
-    const state = renderPrompt('planner/state.md', {
-      stage: STAGE_TEXT[planStage(items, !!draft)],
-      goal_request: goal.description,
-      learner_profile: repo.getLearnerProfile(db).trim() || '(empty)',
-      materials_summary: renderMaterials(goal.materials),
-      conversation: renderConversation(items),
-      concept_map: renderConceptMap(plan.getConceptMap(db, goalId)),
-      draft_plan: renderDraft(draft)
-    })
-    const { provider } = await getSettingsView()
-    await runAgent({
-      provider,
-      system: renderPrompt('planner/system.md'),
-      // The planner gets the whole situation as one message each turn, so both providers
-      // see the same thing and nothing depends on a provider-side session.
-      history: [{ role: 'user', content: state }],
-      tools: [
-        ...plannerTools(db, goalId, () => broadcast({ goalId, type: 'changed' })),
-        ...materialsAgentTools(db, goalId)
-      ],
-      web: true,
-      // Plan quality matters more than speed here.
-      effort: 'high',
-      maxSteps: 120,
-      signal: controller.signal,
-      onText: (text) => {
-        segment += text
-        broadcast({ goalId, type: 'delta', text })
-      },
-      onActivity: (label) => {
-        flush()
-        plan.appendPlanItem(db, goalId, { role: 'assistant', kind: 'activity', content: label })
-        broadcast({ goalId, type: 'changed' })
-      }
-    })
-    flush()
-    broadcast({ goalId, type: 'done' })
-  } catch (err) {
-    flush()
-    if (controller.signal.aborted) {
-      broadcast({ goalId, type: 'done' })
-    } else {
-      console.error('[planner]', err)
-      broadcast({
-        goalId,
-        type: 'error',
-        message: err instanceof Error ? err.message : String(err)
-      })
-    }
-  } finally {
-    running.delete(goalId)
-    broadcast({ goalId, type: 'changed' })
+  const widget = openWidget(plan.listPlanItems(db, goalId))
+  if (!widget || widget.id !== reply.pick.itemId) {
+    throw new Error('That question has already been answered or replaced.')
   }
+  if (widget.kind !== 'spectrum' && widget.kind !== 'choice') throw new Error('Not a question.')
+  const labels =
+    widget.kind === 'spectrum' ? widget.data.points.map((p) => p.label) : widget.data.options
+  const { index } = reply.pick
+  if (index >= labels.length) throw new Error('Invalid choice.')
+  plan.setPlanItemData(db, widget.id, { ...widget.data, selected: index })
+  plan.appendPlanItem(db, goalId, {
+    role: 'user',
+    kind: 'text',
+    content:
+      widget.kind === 'spectrum'
+        ? `I'd place myself at: ${labels[index]} (point ${index + 1} of ${labels.length})`
+        : labels[index]
+  })
 }
 
 export function registerPlannerIpc(): void {
-  ipcMain.handle('plan:get', (_e, goalId: unknown) => getPlanState(str(goalId)))
+  // Runs left 'running' when the app last quit were cut off.
+  plan.markInterruptedRuns(getDb())
 
-  ipcMain.handle('plan:send', (_e, goalId: unknown, reply: PlanReply) => {
-    const id = str(goalId)
+  const GoalArg = z.tuple([GoalId])
+  handle('plan:get', GoalArg, ([goalId]) => getPlanState(goalId))
+
+  handle('plan:send', z.tuple([GoalId, Reply]), ([goalId, reply]) => {
+    const id = idleGoal(goalId)
+    recordReply(id, reply)
     const db = getDb()
-    if (!repo.getGoal(db, id)) throw new Error('Goal not found')
-    if (running.has(id)) throw new Error('The planner is still working.')
-    if (reply?.pick) {
-      const item = plan.getPlanItem(db, id, str(reply.pick.itemId))
-      const index = reply.pick.index
-      if (!item || (item.kind !== 'spectrum' && item.kind !== 'choice')) {
-        throw new Error('That question is no longer available.')
-      }
-      const labels =
-        item.kind === 'spectrum' ? item.data.points.map((p) => p.label) : item.data.options
-      if (!Number.isInteger(index) || index < 0 || index >= labels.length) {
-        throw new Error('Invalid choice')
-      }
-      plan.setPlanItemData(db, item.id, { ...item.data, selected: index })
-      const text =
-        item.kind === 'spectrum'
-          ? `I'd place myself at: ${labels[index]} (point ${index + 1} of ${labels.length})`
-          : labels[index]
-      plan.appendPlanItem(db, id, { role: 'user', kind: 'text', content: text })
-    } else {
-      const text = str(reply?.text, MAX_PROMPT_CHARS).trim()
-      if (!text) throw new Error('Nothing to send.')
-      plan.appendPlanItem(db, id, { role: 'user', kind: 'text', content: text })
-    }
     if (repo.getGoal(db, id)!.planStatus === 'none') plan.setPlanStatus(db, id, 'planning')
     void runPlanner(id)
   })
 
-  /** Re-runs the planner on the current state (after an error). */
-  ipcMain.handle('plan:retry', (_e, goalId: unknown) => {
-    void runPlanner(str(goalId))
+  /** Runs the planner again on the current state (Resume after an error or interruption). */
+  handle('plan:retry', GoalArg, ([goalId]) => {
+    void runPlanner(idleGoal(goalId))
   })
 
-  ipcMain.handle('plan:cancel', (_e, goalId: unknown) => {
-    running.get(str(goalId))?.abort()
-  })
+  handle('plan:cancel', GoalArg, ([goalId]) => cancelPlanner(goalId))
 
-  ipcMain.handle('plan:accept', (_e, goalId: unknown) => {
-    const id = str(goalId)
-    if (running.has(id)) throw new Error('The planner is still working.')
+  handle('plan:accept', GoalArg, ([goalId]) => {
+    const id = idleGoal(goalId)
     const n = plan.acceptPlan(getDb(), id)
-    broadcast({ goalId: id, type: 'changed' })
+    broadcastPlanEvent({ goalId: id, type: 'changed' })
     return n
   })
 
-  /** Opens (or reopens) the planning chat for a goal that has none yet. */
-  ipcMain.handle('plan:open', (_e, goalId: unknown) => {
-    const id = str(goalId)
+  /** Opens the planning chat for a goal that has none yet (e.g. one made before planning existed). */
+  handle('plan:open', GoalArg, ([goalId]) => {
+    const id = idleGoal(goalId)
     const db = getDb()
-    const goal = repo.getGoal(db, id)
-    if (!goal) throw new Error('Goal not found')
+    const goal = repo.getGoal(db, id)!
     if (!plan.listPlanItems(db, id).length) {
       plan.appendPlanItem(db, id, {
         role: 'user',
@@ -193,44 +121,9 @@ export function registerPlannerIpc(): void {
     if (goal.planStatus === 'none') plan.setPlanStatus(db, id, 'planning')
   })
 
-  ipcMain.handle('goals:createFromPrompt', async (_e, input: NewGoalFromPrompt) => {
-    const prompt = str(input?.prompt, MAX_PROMPT_CHARS).trim()
-    if (!prompt) throw new Error('Describe what you want to learn.')
-    const paths = Array.isArray(input?.filePaths) ? input.filePaths.slice(0, MAX_FILES) : []
-    for (const p of paths) {
-      if (typeof p !== 'string' || !existsSync(p) || !statSync(p).isFile()) {
-        throw new Error(`Can't read ${typeof p === 'string' ? basename(p) : 'a file'}.`)
-      }
-    }
-    const db = getDb()
-    const goalId = plan.createGoalFromPrompt(db, prompt, renderPrompt('planner/intake.md'))
-    await attachFiles(db, goalId, paths, materialsDir())
-    return goalId
-  })
+  handle('goals:createFromPrompt', z.tuple([NewGoal]), ([{ prompt, filePaths }]) =>
+    createGoalWithFiles(prompt, filePaths)
+  )
 
-  /** File picker for the new-goal screen (files are attached when the goal is created). */
-  ipcMain.handle('files:pick', async (e) => {
-    const win = BrowserWindow.fromWebContents(e.sender)
-    const opts: Electron.OpenDialogOptions = {
-      title: 'Add files',
-      properties: ['openFile', 'multiSelections'],
-      filters: [
-        { name: 'Documents and images', extensions: Object.keys(MIME).map((x) => x.slice(1)) },
-        { name: 'All files', extensions: ['*'] }
-      ]
-    }
-    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
-    if (res.canceled) return []
-    return res.filePaths.map((path) => ({
-      path,
-      name: basename(path),
-      size: statSync(path).size,
-      tooLarge: statSync(path).size > MAX_FILE_BYTES
-    }))
-  })
-}
-
-function str(v: unknown, max = 1000): string {
-  if (typeof v !== 'string' || v.length > max) throw new Error('Invalid input')
-  return v
+  handle('files:pick', NoArgs, (_args, e) => pickFiles(BrowserWindow.fromWebContents(e.sender)))
 }

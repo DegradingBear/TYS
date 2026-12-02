@@ -1,13 +1,14 @@
-import { copyFileSync, readFileSync, statSync } from 'fs'
+import { copyFile, readFile, rm, stat } from 'fs/promises'
 import { basename, extname, join } from 'path'
-import type { AttachedFile } from '../../shared/data'
-import type { Db } from '../db/client'
-import * as repo from '../db/repo'
-import { extractPdfText } from './pdf'
+import type { AttachResult, SkippedFile } from '../../shared/data'
+import type { Conn } from '../db/conn'
+import { addFileMaterial } from '../db/materialsRepo'
+import { clipToPages, type PdfExtractor } from './pdf'
+import { extractPdfInWorker } from './pdfInWorker'
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024
-/** Cap on stored text per material. */
-const MAX_TEXT_CHARS = 2_000_000
+/** Cap on stored text per material, pasted or extracted. */
+export const MAX_MATERIAL_TEXT_CHARS = 2_000_000
 
 export const MIME: Record<string, string> = {
   '.pdf': 'application/pdf',
@@ -25,48 +26,86 @@ export const MIME: Record<string, string> = {
 }
 const TEXT_EXTENSIONS = new Set(['.txt', '.md', '.markdown', '.csv', '.tex', '.json'])
 
+export interface AttachOptions {
+  /** How to extract PDF text. Defaults to a worker thread; tests pass an in-process one. */
+  extractPdf?: PdfExtractor
+}
+
 /**
  * Copies files into `materialsDir` under generated names and records them on the goal.
- * Text files are read as-is; PDFs have their text extracted page by page. A file whose
- * text can't be extracted is still attached (with no text). Files over the size limit
- * are skipped.
+ * Text files are read as-is; PDFs have their text extracted page by page (off the main
+ * thread). A file whose text can't be extracted is still attached, without text.
+ *
+ * Each file is attached independently: a file that is too large, unreadable, or fails to
+ * save is reported in `skipped` (and leaves nothing behind) instead of failing the rest.
  */
 export async function attachFiles(
-  db: Db,
+  db: Conn,
   goalId: string,
   paths: string[],
-  materialsDir: string
-): Promise<AttachedFile[]> {
-  const attached: AttachedFile[] = []
+  materialsDir: string,
+  { extractPdf = extractPdfInWorker }: AttachOptions = {}
+): Promise<AttachResult> {
+  const result: AttachResult = { attached: [], skipped: [] }
   for (const src of paths) {
-    const size = statSync(src).size
-    if (size > MAX_FILE_BYTES) continue
-    const ext = extname(src).toLowerCase()
+    const name = basename(src)
+    const skip = (reason: string): void => {
+      result.skipped.push({ name, reason } satisfies SkippedFile)
+    }
 
+    let size: number
+    try {
+      const info = await stat(src)
+      if (!info.isFile()) {
+        skip('not a file')
+        continue
+      }
+      size = info.size
+    } catch {
+      skip("couldn't be read")
+      continue
+    }
+    if (size > MAX_FILE_BYTES) {
+      skip(`larger than ${MAX_FILE_BYTES / 1024 / 1024} MB`)
+      continue
+    }
+
+    const ext = extname(src).toLowerCase()
     let text: string | null = null
     let pageCount: number | null = null
-    if (TEXT_EXTENSIONS.has(ext)) {
-      text = readFileSync(src, 'utf8')
-    } else if (ext === '.pdf') {
-      const pdf = await extractPdfText(readFileSync(src))
-      if (pdf) {
-        text = pdf.text.trim() ? pdf.text : null
-        pageCount = pdf.pageCount
+    try {
+      if (TEXT_EXTENSIONS.has(ext)) {
+        text = await readFile(src, 'utf8')
+      } else if (ext === '.pdf') {
+        const pdf = await extractPdf(src)
+        if (pdf) {
+          text = pdf.text
+          pageCount = pdf.pageCount
+        }
       }
+    } catch {
+      skip("couldn't be read")
+      continue
     }
-    if (text) text = text.slice(0, MAX_TEXT_CHARS)
+    if (text) text = clipToPages(text, MAX_MATERIAL_TEXT_CHARS).text
 
-    const stored = `${crypto.randomUUID()}${ext}`
-    copyFileSync(src, join(materialsDir, stored))
-    const id = repo.addFileMaterial(db, goalId, {
-      name: basename(src),
-      filePath: stored,
-      mimeType: MIME[ext] ?? null,
-      sizeBytes: size,
-      text,
-      pageCount
-    })
-    attached.push({ id, name: basename(src), pageCount, hasText: !!text })
+    const stored = join(materialsDir, `${crypto.randomUUID()}${ext}`)
+    try {
+      await copyFile(src, stored)
+      const id = addFileMaterial(db, goalId, {
+        name,
+        filePath: basename(stored),
+        mimeType: MIME[ext] ?? null,
+        sizeBytes: size,
+        text,
+        pageCount
+      })
+      result.attached.push({ id, name, pageCount, hasText: !!text?.trim() })
+    } catch (err) {
+      console.warn('[attach] failed to save', name, err)
+      await rm(stored, { force: true })
+      skip("couldn't be saved")
+    }
   }
-  return attached
+  return result
 }

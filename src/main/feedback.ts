@@ -1,7 +1,7 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { runAgent } from './agent/runAgent'
 import { getDb } from './db'
+import { handle, Id } from './ipc'
 import * as plan from './db/planRepo'
 import * as repo from './db/repo'
 import { renderPrompt } from './prompts'
@@ -33,11 +33,51 @@ export function parseProfileDecision(reply: string, current: string): string | n
   return profile
 }
 
-async function maybeUpdateProfile(lessonId: string, feedback: string): Promise<void> {
-  const db = getDb()
-  const lesson = repo.getLesson(db, lessonId)
-  if (!lesson) return
-  const current = repo.getLearnerProfile(db)
+export interface FeedbackContext {
+  lessonTitle: string
+  goalTitle: string
+  feedback: string
+}
+
+export interface ProfileUpdaterDeps {
+  read: () => string
+  write: (profile: string) => void
+  /** Asks the model; returns the new profile, or null to keep the current one. */
+  decide: (current: string, ctx: FeedbackContext) => Promise<string | null>
+}
+
+/** How many times to re-decide when the profile changed while the model was thinking. */
+const MAX_ATTEMPTS = 2
+
+/**
+ * Applies feedback to the profile one submission at a time. Each update reads the profile,
+ * asks the model, and writes only if the profile hasn't changed in the meantime (another
+ * update, or an edit in Settings); if it has, it decides again on the new profile.
+ */
+export function createProfileUpdater(
+  deps: ProfileUpdaterDeps
+): (ctx: FeedbackContext) => Promise<boolean> {
+  let queue: Promise<unknown> = Promise.resolve()
+  const apply = async (ctx: FeedbackContext): Promise<boolean> => {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      const before = deps.read()
+      const next = await deps.decide(before, ctx)
+      if (next === null) return false
+      if (deps.read() !== before) continue
+      deps.write(next)
+      return true
+    }
+    return false
+  }
+  return (ctx) => {
+    const job = queue.then(() => apply(ctx))
+    queue = job.catch(() => undefined)
+    return job
+  }
+}
+
+/** Asks the model (provider from Settings) whether the profile should change. */
+async function decideWithModel(current: string, ctx: FeedbackContext): Promise<string | null> {
   const { provider } = await getSettingsView()
   let reply = ''
   await runAgent({
@@ -47,10 +87,10 @@ async function maybeUpdateProfile(lessonId: string, feedback: string): Promise<v
       {
         role: 'user',
         content: renderPrompt('feedback/profile-update.md', {
-          lesson_title: lesson.title,
-          goal_title: lesson.goalTitle,
+          lesson_title: ctx.lessonTitle,
+          goal_title: ctx.goalTitle,
           current_profile: current.trim() || '(empty)',
-          feedback
+          feedback: ctx.feedback
         })
       }
     ],
@@ -61,25 +101,33 @@ async function maybeUpdateProfile(lessonId: string, feedback: string): Promise<v
     signal: new AbortController().signal,
     onText: (t) => {
       reply += t
+    },
+    onStepReset: (discarded) => {
+      reply = reply.slice(0, reply.length - discarded.length)
     }
   })
-  const updated = parseProfileDecision(reply, current)
-  if (updated) repo.setLearnerProfile(db, updated)
+  return parseProfileDecision(reply, current)
 }
 
+const FeedbackArgs = z.tuple([Id, z.string().max(5000)])
+
 export function registerFeedbackIpc(): void {
+  const updateProfile = createProfileUpdater({
+    read: () => repo.getLearnerProfile(getDb()),
+    write: (profile) => repo.setLearnerProfile(getDb(), profile),
+    decide: decideWithModel
+  })
+
   /** Saves feedback on a lesson; in the background, may fold lasting points into the profile. */
-  ipcMain.handle('lessons:feedback', (_e, lessonId: unknown, text: unknown) => {
-    if (typeof lessonId !== 'string' || typeof text !== 'string' || text.length > 5000) {
-      throw new Error('Invalid input')
-    }
+  handle('lessons:feedback', FeedbackArgs, ([lessonId, text]) => {
     const feedback = text.trim()
     if (!feedback) return
     const db = getDb()
-    if (!repo.getLesson(db, lessonId)) throw new Error('Lesson not found')
-    plan.addLessonFeedback(db, lessonId, feedback)
-    void maybeUpdateProfile(lessonId, feedback).catch((err) =>
-      console.error('[feedback] profile update failed', err)
+    const lesson = repo.getLesson(db, lessonId)
+    if (!lesson) throw new Error('Lesson not found')
+    plan.addLessonFeedback(db, lesson.id, feedback)
+    void updateProfile({ lessonTitle: lesson.title, goalTitle: lesson.goalTitle, feedback }).catch(
+      (err) => console.error('[feedback] profile update failed', err)
     )
   })
 }

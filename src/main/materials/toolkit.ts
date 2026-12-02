@@ -1,6 +1,7 @@
-import { and, asc, eq } from 'drizzle-orm'
-import type { Db } from '../db/client'
-import { goalMaterials, type GoalMaterial } from '../db/schema'
+import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm'
+import type { Conn } from '../db/conn'
+import { hasTextSql } from '../db/materialsRepo'
+import { goalMaterials } from '../db/schema'
 import { PAGE_BREAK } from './pdf'
 
 export interface ListedMaterial {
@@ -9,7 +10,10 @@ export interface ListedMaterial {
   kind: 'text' | 'file'
   description: string
   mimeType: string | null
+  /** Pages in the original document (PDFs). */
   pageCount: number | null
+  /** Pages whose text was stored (fewer than pageCount if a huge document was cut). */
+  pagesWithText: number
   sizeBytes: number | null
   /** Whether read_material can return text for it. */
   hasText: boolean
@@ -38,6 +42,8 @@ export interface MaterialsToolkit {
   list(): ListedMaterial[]
   search(query: string, limit?: number): SearchHit[]
   read(materialId: string, options?: ReadOptions): string
+  /** The material's name, or null if it isn't in this goal. Doesn't load its text. */
+  nameOf(materialId: string): string | null
 }
 
 export const DEFAULT_READ_CHARS = 20_000
@@ -45,85 +51,107 @@ export const MAX_READ_CHARS = 50_000
 export const DEFAULT_SEARCH_LIMIT = 10
 export const MAX_SEARCH_LIMIT = 25
 const SNIPPET_RADIUS = 120
+/** Text occurrences counted per term (enough to rank; avoids scanning huge texts fully). */
+const MAX_COUNTED = 20
+
+/** SQL: number of pages in the stored text (PAGE_BREAK count + 1), 0 without text. */
+const textPagesSql = sql<number>`case when ${goalMaterials.textContent} is null then 0
+  else length(${goalMaterials.textContent}) - length(replace(${goalMaterials.textContent}, char(12), '')) + 1 end`
 
 /**
  * Read-only access to ONE goal's materials. Every query is filtered by `goalId`, so a
  * model given this toolkit can never see another goal's materials, even with a guessed id.
+ * Full text is only loaded for `read` and for search candidates.
  */
-export function createMaterialsToolkit(db: Db, goalId: string): MaterialsToolkit {
-  const all = (): GoalMaterial[] =>
-    db
-      .select()
-      .from(goalMaterials)
-      .where(eq(goalMaterials.goalId, goalId))
-      .orderBy(asc(goalMaterials.position))
-      .all()
+export function createMaterialsToolkit(db: Conn, goalId: string): MaterialsToolkit {
+  const inGoal = eq(goalMaterials.goalId, goalId)
 
   return {
     goalId,
 
     list() {
-      return all().map((m) => ({
-        id: m.id,
-        name: m.name,
-        kind: m.kind,
-        description: m.description,
-        mimeType: m.mimeType,
-        pageCount: m.pageCount,
-        sizeBytes: m.sizeBytes,
-        hasText: hasText(m)
-      }))
+      return db
+        .select({
+          id: goalMaterials.id,
+          name: goalMaterials.name,
+          kind: goalMaterials.kind,
+          description: goalMaterials.description,
+          mimeType: goalMaterials.mimeType,
+          pageCount: goalMaterials.pageCount,
+          pagesWithText: textPagesSql,
+          sizeBytes: goalMaterials.sizeBytes,
+          hasText: hasTextSql
+        })
+        .from(goalMaterials)
+        .where(inGoal)
+        .orderBy(asc(goalMaterials.position))
+        .all()
+        .map((m) => ({ ...m, hasText: !!m.hasText }))
+    },
+
+    nameOf(materialId) {
+      return (
+        db
+          .select({ name: goalMaterials.name })
+          .from(goalMaterials)
+          .where(and(inGoal, eq(goalMaterials.id, materialId)))
+          .get()?.name ?? null
+      )
     },
 
     search(query, limit = DEFAULT_SEARCH_LIMIT) {
-      const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+      const terms = [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))]
       if (!terms.length) return []
       const cap = Math.max(1, Math.min(limit, MAX_SEARCH_LIMIT))
 
-      const scored = all().flatMap((m) => {
+      const candidates = db
+        .select({
+          id: goalMaterials.id,
+          name: goalMaterials.name,
+          description: goalMaterials.description,
+          pageCount: goalMaterials.pageCount,
+          text: goalMaterials.textContent
+        })
+        .from(goalMaterials)
+        .where(and(inGoal, prefilter(terms)))
+        .orderBy(asc(goalMaterials.position))
+        .all()
+
+      const scored = candidates.flatMap((m) => {
         const name = m.name.toLowerCase()
         const desc = m.description.toLowerCase()
-        const text = m.textContent?.toLowerCase() ?? ''
-        const matchedIn: SearchHit['matchedIn'] = []
-        let score = 0
-        for (const t of terms) {
-          if (name.includes(t)) score += 100
-          if (desc.includes(t)) score += 100
-        }
-        if (terms.some((t) => name.includes(t))) matchedIn.push('name')
-        if (terms.some((t) => desc.includes(t))) matchedIn.push('description')
+        const text = m.text ?? ''
+        const inName = terms.filter((t) => name.includes(t)).length
+        const inDesc = terms.filter((t) => desc.includes(t)).length
 
-        // Text matches count, but always rank below a name/description match.
+        let textScore = 0
         let firstAt = -1
         for (const t of terms) {
-          let at = text.indexOf(t)
-          if (at >= 0 && (firstAt < 0 || at < firstAt)) firstAt = at
-          let n = 0
-          while (at >= 0 && n < 20) {
-            n++
-            at = text.indexOf(t, at + t.length)
-          }
-          score += n
+          const found = findAll(text, t, MAX_COUNTED)
+          textScore += found.count
+          if (found.first >= 0 && (firstAt < 0 || found.first < firstAt)) firstAt = found.first
         }
-        if (firstAt >= 0) matchedIn.push('text')
-        if (!score) return []
+        if (!inName && !inDesc && !textScore) return []
 
-        const source = m.textContent ?? ''
+        const matchedIn: SearchHit['matchedIn'] = []
+        if (inName) matchedIn.push('name')
+        if (inDesc) matchedIn.push('description')
+        if (textScore) matchedIn.push('text')
         const snippet =
-          firstAt >= 0
-            ? excerpt(source, firstAt)
-            : m.description || (source ? excerpt(source, 0) : '')
-        const page = firstAt >= 0 && m.pageCount ? pageAt(source, firstAt) : null
+          firstAt >= 0 ? excerpt(text, firstAt) : m.description || (text ? excerpt(text, 0) : '')
+        const page = firstAt >= 0 && m.pageCount ? pageAt(text, firstAt) : null
         return [
           {
-            score,
+            // Tiered: any name/description match ranks above any text-only match.
+            metaScore: inName + inDesc,
+            textScore,
             hit: { id: m.id, name: m.name, description: m.description, matchedIn, page, snippet }
           }
         ]
       })
 
       return scored
-        .sort((a, b) => b.score - a.score)
+        .sort((a, b) => b.metaScore - a.metaScore || b.textScore - a.textScore)
         .slice(0, cap)
         .map((s) => s.hit)
     },
@@ -132,13 +160,14 @@ export function createMaterialsToolkit(db: Db, goalId: string): MaterialsToolkit
       const m = db
         .select()
         .from(goalMaterials)
-        .where(and(eq(goalMaterials.id, materialId), eq(goalMaterials.goalId, goalId)))
+        .where(and(inGoal, eq(goalMaterials.id, materialId)))
         .get()
-      if (!m)
+      if (!m) {
         return `No material with id "${materialId}" in this goal. Use list_materials to see the available ids.`
+      }
 
       const header = `${m.name}${m.description ? ` (${m.description})` : ''}`
-      if (!hasText(m)) {
+      if (!m.textContent) {
         return `${header}\n\nNo text is available for this material (${m.mimeType ?? m.kind}). Its text could not be extracted.`
       }
 
@@ -146,8 +175,13 @@ export function createMaterialsToolkit(db: Db, goalId: string): MaterialsToolkit
         1000,
         Math.min(options.maxChars ?? DEFAULT_READ_CHARS, MAX_READ_CHARS)
       )
-      const pages = m.textContent!.split(PAGE_BREAK)
+      const pages = m.textContent.split(PAGE_BREAK)
       const paged = m.pageCount !== null && pages.length > 1
+      // A very large document is stored only up to a whole page; say so.
+      const cutNote =
+        m.pageCount && pages.length < m.pageCount
+          ? ` (text was kept only for pages 1-${pages.length} of ${m.pageCount}; the document is too large to store whole)`
+          : ''
 
       let body: string
       let range = ''
@@ -155,7 +189,7 @@ export function createMaterialsToolkit(db: Db, goalId: string): MaterialsToolkit
         let selected: number[]
         if (options.pages?.trim()) {
           const parsed = parsePages(options.pages, pages.length)
-          if (typeof parsed === 'string') return `${header}\n\n${parsed}`
+          if (typeof parsed === 'string') return `${header}${cutNote}\n\n${parsed}`
           selected = parsed
           range = ` · pages ${options.pages.trim()} of ${pages.length}`
         } else {
@@ -164,7 +198,7 @@ export function createMaterialsToolkit(db: Db, goalId: string): MaterialsToolkit
         }
         body = selected.map((p) => `--- Page ${p} ---\n${pages[p - 1]}`).join('\n\n')
       } else {
-        body = m.textContent!
+        body = m.textContent
         if (options.pages?.trim()) range = ' · (not paged; showing all text)'
       }
 
@@ -175,13 +209,40 @@ export function createMaterialsToolkit(db: Db, goalId: string): MaterialsToolkit
           ? `\n\n[Truncated at ${maxChars} characters. Request a smaller page range to read the rest.]`
           : `\n\n[Truncated at ${maxChars} characters.]`
       }
-      return `${header}${range}\n\n${body}${note}`
+      return `${header}${range}${cutNote}\n\n${body}${note}`
     }
   }
 }
 
-function hasText(m: GoalMaterial): boolean {
-  return m.textContent !== null && m.textContent.trim() !== ''
+/**
+ * SQL pre-filter: rows where some term appears in the name, description or text. SQLite's
+ * lower() only folds ASCII, so for non-ASCII terms nothing is filtered in SQL (every row
+ * is a candidate) and matching happens in JS, to never miss a match.
+ */
+function prefilter(terms: string[]): SQL | undefined {
+  // eslint-disable-next-line no-control-regex
+  if (terms.some((t) => /[^\x00-\x7f]/.test(t))) return undefined
+  const conditions = terms.flatMap((t) => [
+    sql`instr(lower(${goalMaterials.name}), ${t}) > 0`,
+    sql`instr(lower(${goalMaterials.description}), ${t}) > 0`,
+    sql`instr(lower(${goalMaterials.textContent}), ${t}) > 0`
+  ])
+  return or(...conditions)
+}
+
+/**
+ * Case-insensitive occurrences of `term` in `text`, matched on the original text so the
+ * offsets are valid even where lowercasing changes a string's length (e.g. "İ").
+ */
+function findAll(text: string, term: string, limit: number): { first: number; count: number } {
+  const re = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
+  let first = -1
+  let count = 0
+  for (let m = re.exec(text); m && count < limit; m = re.exec(text)) {
+    if (first < 0) first = m.index
+    count++
+  }
+  return { first, count }
 }
 
 function excerpt(text: string, at: number): string {
