@@ -4,3 +4,6 @@ out
 .DS_Store
 .eslintcache
 *.log*
+
+# TEMPORARY (dev notes): written by the top-bar Feedback button
+dev-feedback.md

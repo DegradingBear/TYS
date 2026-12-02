@@ -4,6 +4,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerChatIpc } from './tutor/chatService'
 import { registerDataIpc } from './dataIpc'
+import { registerDevFeedbackIpc } from './devFeedback' // TEMPORARY (dev notes)
 import { registerFeedbackIpc } from './feedback'
 import { registerLessonWriterIpc } from './lessonWriter/ipc'
 import { registerPlannerIpc } from './planner/plannerService'
@@ -101,6 +102,7 @@ app.whenReady().then(() => {
   registerFeedbackIpc()
   registerLessonWriterIpc()
   registerSearchIpc()
+  registerDevFeedbackIpc() // TEMPORARY (dev notes)
   createWindow()
 
   app.on('activate', function () {

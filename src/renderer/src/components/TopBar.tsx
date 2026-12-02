@@ -5,6 +5,7 @@ import { GearIcon } from '../chat/icons'
 import { IconButton } from './IconButton'
 import { useOpenSearch } from '../search/searchContext'
 import { SearchIcon } from '../search/SearchIcon'
+import { DevFeedbackButton } from '../devFeedback/DevFeedbackButton' // TEMPORARY (dev notes)
 
 export interface Crumb {
   label: string
@@ -40,6 +41,8 @@ export function TopBar({
       </nav>
       <div className="topbar__actions">
         {children}
+        {/* TEMPORARY (dev notes) */}
+        <DevFeedbackButton where={crumbs.map((c) => c.label).join(' › ')} />
         <IconButton label="Search" shortcut="⌘K" onClick={openSearch}>
           <SearchIcon />
         </IconButton>

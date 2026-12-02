@@ -115,6 +115,10 @@ const api = {
     get: () => invoke<string>('profile:get'),
     set: (content: string) => invoke<void>('profile:set', content)
   },
+  // TEMPORARY (dev notes): appends a note to dev-feedback.md in the project root.
+  devFeedback: {
+    add: (text: string, where: string) => invoke<void>('devFeedback:add', text, where)
+  },
   search: {
     query: (text: string) => invoke<SearchGroup[]>('search:query', text)
   },
