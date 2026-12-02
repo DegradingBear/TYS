@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { isTestText } from '../../../shared/testMode'
 import { TopBar } from '../components/TopBar'
 import { fileSize } from '../lib/format'
 import { useNav } from '../nav'
@@ -84,7 +85,11 @@ export function NewGoalPage(): React.JSX.Element {
       <main className="page__body">
         <div className="new-goal">
           <h1>What do you want to learn?</h1>
-          <p className="muted">A planner asks about your background, then builds the lessons.</p>
+          <p className="muted">
+            {isTestText(text)
+              ? 'Test goal: every AI step is scripted, so nothing is sent to the AI.'
+              : 'A planner asks about your background, then builds the lessons.'}
+          </p>
           <div
             className={`prompt-box${dragging ? ' prompt-box--drag' : ''}`}
             onDragOver={(e) => {
@@ -146,7 +151,13 @@ export function NewGoalPage(): React.JSX.Element {
                 onClick={() => void submit()}
                 title="⌘↵"
               >
-                {busy ? (files.length ? 'Reading your files…' : 'Starting…') : 'Start planning'}
+                {busy
+                  ? files.length
+                    ? 'Reading your files…'
+                    : 'Starting…'
+                  : isTestText(text)
+                    ? 'Start test run'
+                    : 'Start planning'}
               </button>
             </div>
           </div>

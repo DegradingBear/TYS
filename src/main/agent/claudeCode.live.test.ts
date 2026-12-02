@@ -28,6 +28,7 @@ describe.skipIf(!process.env.LIVE_CLAUDE)('Claude Code (live)', () => {
     const text: string[] = []
     const res = await runClaudeCodeAgent({
       provider: 'claude-code',
+      task: 'tutor',
       system: 'You are testing a tool. Call ask_level exactly once, then stop.',
       history: [{ role: 'user', content: 'Please ask me my level using the tool.' }],
       tools: [ask],

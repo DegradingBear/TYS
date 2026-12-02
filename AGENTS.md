@@ -77,6 +77,12 @@ Never point a test or harness at the real app data folder.
   server tools), handle every shape the SDK documents and cover it with a test using a fake
   stream. Agent loops are tested with injected fakes, never by calling the real API.
 - Material text is never put in a prompt by default; models read it through the materials tools.
+- Every `runAgent` call passes a `task`, and AI work on a goal gets its provider from
+  `providerForGoal` (`src/main/testMode.ts`), so test goals (`<test>` in the prompt) use the
+  scripted fake agent. A new AI feature or planner tool needs a fake script in
+  `agent/fakeAgent.ts` (covered by `fakeAgent.test.ts`), so the full UI flow keeps working
+  without API calls. Test goals must never write to app-wide state such as the learner
+  profile.
 
 ### Renderer
 

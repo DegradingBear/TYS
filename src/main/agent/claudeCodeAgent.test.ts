@@ -74,6 +74,7 @@ function options(
   const out: string[] = []
   return {
     provider: 'claude-code',
+    task: 'tutor',
     system: 'sys',
     history: [{ role: 'user', content: 'hi' }],
     tools: [],

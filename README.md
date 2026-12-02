@@ -56,6 +56,12 @@ with either provider, chosen once for the whole app in **Settings** (gear icon o
   only those (plus WebSearch/WebFetch for the planner) are allowed: no shell or file access,
   no user settings or CLAUDE.md.
 
+**Test goals.** Type `<test>` anywhere in the new-goal prompt (e.g. `<test> Learn sailing`) to
+make a test goal. Every AI step for it (planner, plan edits, lesson writer, tutor) runs on a
+scripted fake provider (`src/main/agent/fakeAgent.ts`) that calls the real tools with canned
+input, so the whole flow can be clicked through without any API calls. Test goals show a
+"Test" chip, and their feedback never changes the "About you" profile.
+
 Attached materials are never put in a prompt by default. The tutor and planner get
 `list_materials` / `search_materials` / `read_material` tools for the current goal only and
 decide when to use them, so goals with lots of material stay cheap.

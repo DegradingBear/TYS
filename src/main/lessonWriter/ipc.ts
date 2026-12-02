@@ -6,7 +6,7 @@ import { getDb } from '../db'
 import { getLessonSpec, markInterruptedWrites } from '../db/lessonRepo'
 import { handle, Id } from '../ipc'
 import { materialsAgentTools } from '../materials/agentTools'
-import { getSettingsView } from '../settings'
+import { providerForGoal } from '../testMode'
 import { buildWriterTurn } from './context'
 import { createLessonWriter } from './writer'
 
@@ -22,7 +22,7 @@ export function registerLessonWriterIpc(): void {
   markInterruptedWrites(getDb())
   const writer = createLessonWriter({
     db: getDb,
-    provider: async () => (await getSettingsView()).provider,
+    provider: (goalId) => providerForGoal(getDb(), goalId),
     runAgent,
     buildTurn: buildWriterTurn,
     tools: materialsAgentTools,

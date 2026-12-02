@@ -48,6 +48,7 @@ function options(extra: Partial<RunAgentOptions> = {}): RunAgentOptions & { out:
   const out: string[] = []
   return {
     provider: 'api',
+    task: 'tutor',
     system: 'sys',
     history: [{ role: 'user', content: 'hi' }],
     tools: [],

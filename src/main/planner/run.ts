@@ -2,7 +2,7 @@ import { runAgent } from '../agent/runAgent'
 import { getDb } from '../db'
 import * as plan from '../db/planRepo'
 import { materialsAgentTools } from '../materials/agentTools'
-import { getSettingsView } from '../settings'
+import { providerForGoal } from '../testMode'
 import { broadcastPlanEvent } from './events'
 import { LiveText } from './liveText'
 import { buildPlannerTurn } from './turn'
@@ -40,9 +40,10 @@ export async function runPlanner(goalId: string): Promise<void> {
 
   try {
     const { system, input, stage } = buildPlannerTurn(db, goalId)
-    const { provider } = await getSettingsView()
+    const provider = await providerForGoal(db, goalId)
     const result = await runAgent({
       provider,
+      task: 'planner',
       system,
       // The planner gets the whole situation as one message each turn, so both providers
       // see the same thing and nothing depends on a provider-side session.

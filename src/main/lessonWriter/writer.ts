@@ -1,6 +1,6 @@
-import { API_MODEL, type ProviderId } from '../../shared/chat'
+import { API_MODEL } from '../../shared/chat'
 import type { LessonWriteEvent } from '../../shared/data'
-import type { AgentTool, RunAgentOptions, RunAgentResult } from '../agent/types'
+import type { AgentProvider, AgentTool, RunAgentOptions, RunAgentResult } from '../agent/types'
 import type { Db } from '../db/client'
 import {
   resetLessonContent,
@@ -23,7 +23,8 @@ export const TRUNCATED_MESSAGE =
 
 export interface LessonWriterDeps {
   db: () => Db
-  provider: () => Promise<ProviderId>
+  /** The provider for this goal (the fake for test goals). */
+  provider: (goalId: string) => Promise<AgentProvider>
   runAgent: (opts: RunAgentOptions) => Promise<RunAgentResult>
   buildTurn: (db: Db, lessonId: string) => WriterTurn
   tools: (db: Db, goalId: string) => AgentTool[]
@@ -79,10 +80,11 @@ export function createLessonWriter(deps: LessonWriterDeps): LessonWriter {
 
     try {
       const turn = deps.buildTurn(db, lessonId)
-      const provider = await deps.provider()
+      const provider = await deps.provider(turn.goalId)
       if (controller.signal.aborted) throw new Error('Stopped.')
       const result = await deps.runAgent({
         provider,
+        task: 'lesson-writer',
         system: turn.system,
         history: [{ role: 'user', content: turn.input }],
         tools: deps.tools(db, turn.goalId),
@@ -117,7 +119,9 @@ export function createLessonWriter(deps: LessonWriterDeps): LessonWriter {
         db,
         lessonId,
         markdown,
-        `${provider === 'api' ? API_MODEL : 'claude-code'} (${provider})`
+        provider === 'fake'
+          ? 'fake (test goal)'
+          : `${provider === 'api' ? API_MODEL : 'claude-code'} (${provider})`
       )
       deps.emit({ lessonId, type: 'delta', text: markdown })
       deps.emit({ lessonId, type: 'done' })

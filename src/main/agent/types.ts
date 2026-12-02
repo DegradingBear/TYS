@@ -57,8 +57,15 @@ export function defineTool<S extends z.ZodRawShape>(spec: AgentToolSpec<S>): Age
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh'
 
+/** A real provider from Settings, or the scripted fake used for test goals. */
+export type AgentProvider = ProviderId | 'fake'
+
+/** What the turn is for. The fake agent picks its script from this. */
+export type AgentTask = 'planner' | 'lesson-writer' | 'tutor' | 'profile'
+
 export interface RunAgentOptions {
-  provider: ProviderId
+  provider: AgentProvider
+  task: AgentTask
   system: string
   /** The conversation so far, ending with the learner's message. */
   history: ChatTurn[]

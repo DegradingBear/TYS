@@ -82,6 +82,7 @@ async function decideWithModel(current: string, ctx: FeedbackContext): Promise<s
   let reply = ''
   await runAgent({
     provider,
+    task: 'profile',
     system: 'You keep a learner profile concise and accurate. Reply with JSON only.',
     history: [
       {
@@ -126,6 +127,8 @@ export function registerFeedbackIpc(): void {
     const lesson = repo.getLesson(db, lessonId)
     if (!lesson) throw new Error('Lesson not found')
     plan.addLessonFeedback(db, lesson.id, feedback)
+    // Test goals (scripted, see shared/testMode.ts) never change the real profile.
+    if (repo.isTestGoal(db, lesson.goalId)) return
     void updateProfile({ lessonTitle: lesson.title, goalTitle: lesson.goalTitle, feedback }).catch(
       (err) => console.error('[feedback] profile update failed', err)
     )

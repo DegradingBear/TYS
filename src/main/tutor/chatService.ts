@@ -7,6 +7,7 @@ import { handle, Id } from '../ipc'
 import { materialsAgentTools, materialsNote } from '../materials/agentTools'
 import { renderPrompt } from '../prompts'
 import { getSettingsView } from '../settings'
+import { providerForGoal } from '../testMode'
 
 const MAX_MESSAGE_CHARS = 100_000
 /** Appended to a reply that hit the output limit, so the learner knows it's incomplete. */
@@ -88,7 +89,8 @@ async function replyToChat(
   emit: (ev: ChatEvent) => void
 ): Promise<void> {
   const db = getDb()
-  const { provider } = await getSettingsView()
+  const goalId = repo.getLesson(db, repo.getChat(db, chatId)?.lessonId ?? '')?.goalId
+  const provider = goalId ? await providerForGoal(db, goalId) : (await getSettingsView()).provider
   let reply = ''
   const save = (content: string): void => {
     repo.appendMessage(db, chatId, {
@@ -116,6 +118,7 @@ async function replyToChat(
 
     const result = await runAgent({
       provider,
+      task: 'tutor',
       system: buildTutorSystemPrompt(lesson.id),
       history,
       tools: materialsAgentTools(db, lesson.goalId),

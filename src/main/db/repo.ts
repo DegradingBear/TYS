@@ -15,7 +15,9 @@ import type {
   NewLessonInput,
   StoredMessage
 } from '../../shared/data'
+import { isTestText } from '../../shared/testMode'
 import type { Db } from './client'
+import type { Conn } from './conn'
 import { addTextMaterial, listMaterials, materialFilePaths } from './materialsRepo'
 import { chatMessages, chats, goals, learnerProfile, lessons, type Chat } from './schema'
 
@@ -42,6 +44,16 @@ export function listGoals(db: Db): GoalSummary[] {
     .groupBy(goals.id)
     .orderBy(desc(sql`coalesce(max(${lessons.lastOpenedAt}), ${goals.updatedAt})`))
     .all()
+}
+
+/** A test goal (see shared/testMode.ts): its description carries the test keyword. */
+export function isTestGoal(db: Conn, goalId: string): boolean {
+  const row = db
+    .select({ description: goals.description })
+    .from(goals)
+    .where(eq(goals.id, goalId))
+    .get()
+  return !!row && isTestText(row.description)
 }
 
 export function getGoal(db: Db, goalId: string): GoalDetail | null {

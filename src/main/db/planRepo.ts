@@ -5,6 +5,7 @@
  * Functions that open a transaction take a `Db`; the rest take a `Conn` so they can also
  * run inside a caller's transaction.
  */
+import { isTestText, TEST_KEYWORD } from '../../shared/testMode'
 import { and, asc, eq, inArray, max, sql } from 'drizzle-orm'
 import type { ConceptView, LessonSpec, PlanItem, PlanRunState, PlanStatus } from '../../shared/plan'
 import type { Db } from './client'
@@ -47,9 +48,10 @@ export function createGoalFromPrompt(db: Db, prompt: string, intakeQuestion: str
 export function provisionalTitle(prompt: string): string {
   const first =
     prompt
+      .replaceAll(TEST_KEYWORD, '')
       .split('\n')
       .find((l) => l.trim())
-      ?.trim() ?? 'New goal'
+      ?.trim() ?? (isTestText(prompt) ? 'Test goal' : 'New goal')
   return first.length > 60 ? `${first.slice(0, 57).trimEnd()}…` : first
 }
 

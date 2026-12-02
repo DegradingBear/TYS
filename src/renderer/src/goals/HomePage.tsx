@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { GoalStatus, GoalSummary } from '../../../shared/data'
+import { isTestText } from '../../../shared/testMode'
 import { TopBar } from '../components/TopBar'
 import { timeAgo } from '../lib/format'
 import { useLoad } from '../lib/useLoad'
@@ -124,7 +125,12 @@ function GoalRow({
     <li className="goal-row">
       <button type="button" className="goal-row__main" onClick={onOpen}>
         <span className="goal-row__text">
-          <span className="goal-row__title">{goal.title}</span>
+          <span className="goal-row__title">
+            {goal.title}
+            {isTestText(goal.description) ? (
+              <span className="chip goal-row__chip">Test</span>
+            ) : null}
+          </span>
           <span className="goal-row__meta">{last}</span>
         </span>
         <span className="goal-row__progress">

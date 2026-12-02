@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GoalDetail, LessonSummary } from '../../../shared/data'
+import { isTestText, TEST_KEYWORD } from '../../../shared/testMode'
 import { InlineEdit } from '../components/InlineEdit'
 import { TopBar } from '../components/TopBar'
 import type { MenuItem } from '../components/Menu'
@@ -62,9 +63,9 @@ function PathView({ goal, ...handlers }: { goal: GoalDetail } & GoalHandlers): R
   const lessons = [...goal.lessons].sort((a, b) => a.position - b.position)
   const [renaming, setRenaming] = useState(false)
   // Descriptions made from the first prompt often just repeat the title.
+  const description = goal.description.replaceAll(TEST_KEYWORD, '').trim()
   const showDescription =
-    goal.description.trim() &&
-    goal.description.trim().toLowerCase() !== goal.title.trim().toLowerCase()
+    description && !goal.title.toLowerCase().includes(description.toLowerCase())
   const links: MenuItem[] = [
     { label: 'Materials', onSelect: () => navigate({ page: 'goal-manage', goalId: goal.id }) },
     ...(goal.planStatus !== 'none'
@@ -90,6 +91,11 @@ function PathView({ goal, ...handlers }: { goal: GoalDetail } & GoalHandlers): R
           ) : (
             <div className="path-head__top">
               <h1>{goal.title}</h1>
+              {isTestText(goal.description) ? (
+                <span className="chip" title="Scripted: no AI calls">
+                  Test
+                </span>
+              ) : null}
               {goal.status !== 'active' ? (
                 <span className={`chip chip--${goal.status}`}>
                   {goal.status === 'completed' ? 'Completed' : 'Archived'}
@@ -103,7 +109,7 @@ function PathView({ goal, ...handlers }: { goal: GoalDetail } & GoalHandlers): R
               />
             </div>
           )}
-          {showDescription ? <p className="path-head__desc">{goal.description}</p> : null}
+          {showDescription ? <p className="path-head__desc">{description}</p> : null}
           {lessons.length ? <Progress stats={stats} /> : null}
         </header>
         {lessons.length ? (
