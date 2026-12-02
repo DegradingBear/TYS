@@ -340,3 +340,34 @@
   text-underline-offset: 3px;
   cursor: help;
 }
+
+/* Inline SVG diagrams. The sanitizer only lets through currentColor / none as paint, so
+   everything is drawn in the text colour; `accent` and `muted` classes give emphasis.
+   KaTeX draws some symbols (radicals, wide accents) as inline SVG: leave those alone. */
+.md figure {
+  margin: 1.2em 0;
+}
+.md figcaption {
+  margin-top: 0.4em;
+  font-size: 0.875em;
+  color: var(--md-muted);
+  text-align: center;
+}
+.md svg:not(.katex svg) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  color: var(--md-fg);
+  font-family: inherit;
+  font-size: 13px;
+}
+.md svg:not(.katex svg) text {
+  fill: currentColor;
+}
+.md svg .accent {
+  color: var(--md-link);
+}
+.md svg .muted {
+  color: var(--md-muted);
+}

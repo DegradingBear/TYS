@@ -173,3 +173,51 @@ describe('code highlighting', () => {
     expect(html).toContain('hljs-tag')
   })
 })
+
+describe('svg diagrams', () => {
+  const svg = (inner: string, attrs = ''): string =>
+    render(`Before\n\n<svg viewBox="0 0 100 50"${attrs}>${inner}</svg>\n\nAfter`)
+
+  it('keeps drawing elements and their geometry', () => {
+    const html = svg(
+      '<line x1="0" y1="40" x2="100" y2="40" stroke="currentColor" stroke-width="2"/>' +
+        '<polyline points="0,40 50,40 100,0" fill="none" stroke="currentColor" class="accent"/>' +
+        '<text x="50" y="48" text-anchor="middle">K</text>'
+    )
+    expect(html).toContain('viewBox="0 0 100 50"')
+    expect(html).toContain('<line x1="0" y1="40" x2="100" y2="40" stroke="currentColor"')
+    expect(html).toContain('stroke-width="2"')
+    expect(html).toContain('points="0,40 50,40 100,0"')
+    expect(html).toContain('class="accent"')
+    expect(html).toContain('text-anchor="middle"')
+    expect(html).toContain('>K</text>')
+  })
+
+  it('drops hard-coded colours so diagrams follow the theme', () => {
+    const html = svg('<rect x="0" y="0" width="10" height="10" fill="#ff0000" stroke="red"/>')
+    expect(html).toContain('<rect x="0" y="0" width="10" height="10"')
+    expect(html).not.toContain('#ff0000')
+    expect(html).not.toContain('red')
+  })
+
+  it('strips scripts, handlers, links and references', () => {
+    const html = svg(
+      '<script>alert(1)</script><circle cx="5" cy="5" r="5"/>' +
+        '<use href="#x"/><image href="https://x.test/i.png"/><path d="M0 0" onclick="alert(1)"/>' +
+        '<foreignObject><div>hi</div></foreignObject>',
+      ' onload="alert(1)"'
+    )
+    expect(html).not.toMatch(/script|onload|onclick|href|<use|<image|foreignObject/i)
+    expect(html).toContain('<circle cx="5" cy="5" r="5">')
+    expect(html).toContain('<path d="M0 0">')
+  })
+
+  it('renders a multi-line diagram in a figure as one block, untouched by markdown', () => {
+    const html = render(
+      '<figure>\n<svg viewBox="0 0 10 10">\n<text x="1" y="5">*a* $x$</text>\n</svg>\n<figcaption>Payoff</figcaption>\n</figure>'
+    )
+    expect(html).not.toContain('<p>')
+    expect(html).toContain('<text x="1" y="5">*a* $x$</text>')
+    expect(html).toContain('<figcaption>Payoff</figcaption>')
+  })
+})

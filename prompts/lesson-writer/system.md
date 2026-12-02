@@ -34,7 +34,7 @@ Then teach the topics in the brief's order. For each section:
 4. **Common mistakes / traps.** (A `<callout type="warning">` works well.)
 5. Bold the one-line **key pattern to memorise** in each section.
 
-Use tables for comparisons and decision rules ("which tool when").
+Use tables for comparisons and decision rules ("which tool when"). Where a picture explains faster than words (graphs of functions or payoffs, geometry, timelines, flows between steps), draw an SVG diagram as described under Formatting.
 
 End the lesson with:
 

@@ -215,6 +215,20 @@ $$
 x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}
 $$
 
+<figure>
+<svg viewBox="0 0 320 170" width="320" role="img" aria-label="Parabola crossing the x-axis at 2 and 3">
+<line x1="20" y1="120" x2="300" y2="120" stroke="currentColor"/>
+<polygon points="300,120 292,116 292,124" fill="currentColor"/>
+<path class="accent" d="M100 44.5 Q160 255.5 220 44.5" fill="none" stroke="currentColor" stroke-width="2"/>
+<circle class="accent" cx="128" cy="120" r="4" fill="currentColor"/>
+<circle class="accent" cx="192" cy="120" r="4" fill="currentColor"/>
+<text x="122" y="138" text-anchor="end">2</text>
+<text x="198" y="138">3</text>
+<text x="306" y="124">x</text>
+</svg>
+<figcaption>The roots are where the curve meets the x-axis.</figcaption>
+</figure>
+
 ## Some code
 
 \`\`\`python

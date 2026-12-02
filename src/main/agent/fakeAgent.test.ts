@@ -108,6 +108,7 @@ describe('fake agent (test goals)', () => {
     const lesson = await run('lesson-writer', buildWriterTurn(db, lessonId).input)
     expect(lesson.text).toMatch(/^# Knots/)
     expect(lesson.text).toContain('<callout')
+    expect(lesson.text).toContain('<svg')
 
     expect((await run('tutor', 'What is a bowline?')).text).toContain('What is a bowline?')
     expect(JSON.parse((await run('profile', 'feedback')).text)).toEqual({ action: 'none' })
