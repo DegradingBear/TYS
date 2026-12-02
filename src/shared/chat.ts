@@ -7,27 +7,23 @@ export interface ChatTurn {
   content: string
 }
 
-export interface LessonContext {
-  title: string
-  markdown: string
-}
-
 export interface ChatRequest {
   requestId: string
-  provider: ProviderId
-  lesson: LessonContext
-  /** Full conversation, ending with the new user message. */
-  history: ChatTurn[]
-  /**
-   * Claude Code only: session to resume. Only pass it when that session has seen every
-   * turn in `history` except the last; otherwise the transcript is sent instead.
-   */
-  claudeSessionId?: string
+  lessonId: string
+  /** Conversation to continue, or null to start a new one. */
+  chatId: string | null
+  /** The new user message, or null to retry the reply to the last one. */
+  text: string | null
+}
+
+export interface ChatSendResult {
+  /** The conversation the reply belongs to (newly created when `chatId` was null). */
+  chatId: string
 }
 
 export type ChatEvent =
   | { requestId: string; type: 'delta'; text: string }
-  | { requestId: string; type: 'done'; claudeSessionId?: string }
+  | { requestId: string; type: 'done' }
   | { requestId: string; type: 'error'; message: string }
 
 export interface SettingsView {

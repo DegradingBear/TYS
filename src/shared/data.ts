@@ -1,0 +1,92 @@
+// Data shapes passed between the main process and the renderer.
+
+export type GoalStatus = 'active' | 'completed' | 'archived'
+export type LessonStatus = 'planned' | 'ready'
+export type LessonProgress = 'not_started' | 'in_progress' | 'completed'
+
+export interface GoalSummary {
+  id: string
+  title: string
+  description: string
+  status: GoalStatus
+  createdAt: number
+  updatedAt: number
+  lessonCount: number
+  completedLessonCount: number
+  /** Most recent time any lesson in the goal was opened. */
+  lastOpenedAt: number | null
+}
+
+export interface MaterialView {
+  id: string
+  kind: 'text' | 'file'
+  name: string
+  /** First few hundred characters of the text, if any. */
+  preview: string | null
+  mimeType: string | null
+  sizeBytes: number | null
+  createdAt: number
+}
+
+export interface LessonSummary {
+  id: string
+  goalId: string
+  position: number
+  title: string
+  objective: string
+  status: LessonStatus
+  progress: LessonProgress
+  lastOpenedAt: number | null
+  timeSpentSeconds: number
+  completedAt: number | null
+}
+
+export interface GoalDetail extends GoalSummary {
+  materials: MaterialView[]
+  lessons: LessonSummary[]
+}
+
+export interface LessonDetail extends LessonSummary {
+  goalTitle: string
+  contentMarkdown: string | null
+  generatedWith: string | null
+}
+
+export interface ChatSummary {
+  id: string
+  title: string
+  createdAt: number
+  updatedAt: number
+  messageCount: number
+}
+
+export interface StoredMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  provider: string | null
+  model: string | null
+  createdAt: number
+}
+
+export interface NewGoalInput {
+  title: string
+  description: string
+  /** Optional pasted text (example questions, notes) saved as a text material. */
+  notes?: string
+}
+
+export interface GoalUpdate {
+  title?: string
+  description?: string
+  status?: GoalStatus
+}
+
+export interface NewLessonInput {
+  title: string
+  objective?: string
+  contentMarkdown?: string | null
+  generatedWith?: string | null
+  /** Insert at this position (0-based); defaults to the end. */
+  position?: number
+}

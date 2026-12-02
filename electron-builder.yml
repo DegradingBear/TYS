@@ -9,6 +9,12 @@ files:
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - '!drizzle/**'
+  - '!{drizzle.config.ts,vitest.config.mts}'
+extraResources:
+  # SQL migrations, applied at startup (src/main/db/index.ts)
+  - from: drizzle
+    to: drizzle
 asarUnpack:
   - resources/**
 win:

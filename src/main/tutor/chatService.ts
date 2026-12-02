@@ -1,23 +1,42 @@
 import { ipcMain, type WebContents } from 'electron'
-import type { ChatEvent, ChatRequest, SettingsUpdate } from '../../shared/chat'
-import { findClaudeExecutable, getApiKey, getSettingsView, updateSettings } from '../settings'
+import { API_MODEL, type ChatEvent, type ChatRequest, type ChatSendResult } from '../../shared/chat'
+import { getDb } from '../db'
+import * as repo from '../db/repo'
+import { findClaudeExecutable, getApiKey, getSettingsView } from '../settings'
 import { streamFromApi } from './apiProvider'
 import { streamFromClaudeCode } from './claudeCodeProvider'
 import { buildTutorSystemPrompt } from './prompt'
 
-const MAX_LESSON_CHARS = 2_000_000
+const MAX_MESSAGE_CHARS = 100_000
 const active = new Map<string, AbortController>()
 
-/** Registers the IPC handlers the preload's `window.api` calls. */
+/**
+ * Tutor chat over IPC. Conversations live in the database: the renderer sends only the
+ * new message, and the history, lesson and goal are loaded here.
+ */
 export function registerChatIpc(): void {
-  ipcMain.handle('settings:get', () => getSettingsView())
-  ipcMain.handle('settings:update', (_e, update: SettingsUpdate) => updateSettings(update))
-
-  ipcMain.handle('chat:send', (e, req: ChatRequest) => {
+  ipcMain.handle('chat:send', async (e, req: ChatRequest): Promise<ChatSendResult> => {
     validate(req)
+    const db = getDb()
+    const lesson = repo.getLesson(db, req.lessonId)
+    if (!lesson?.contentMarkdown) throw new Error('This lesson has no content yet.')
+
+    let chatId = req.chatId
+    if (chatId) {
+      const chat = repo.getChat(db, chatId)
+      if (!chat || chat.lessonId !== req.lessonId) throw new Error('Conversation not found.')
+    } else {
+      if (req.text === null) throw new Error('Nothing to send.')
+      chatId = repo.createChat(db, req.lessonId, req.text)
+    }
+    if (req.text !== null) repo.appendMessage(db, chatId, { role: 'user', content: req.text })
+
     const controller = new AbortController()
     active.set(req.requestId, controller)
-    void run(e.sender, req, controller).finally(() => active.delete(req.requestId))
+    void run(e.sender, req.requestId, chatId, controller).finally(() =>
+      active.delete(req.requestId)
+    )
+    return { chatId }
   })
 
   ipcMain.handle('chat:cancel', (_e, requestId: string) => {
@@ -27,42 +46,83 @@ export function registerChatIpc(): void {
 
 async function run(
   sender: WebContents,
-  req: ChatRequest,
+  requestId: string,
+  chatId: string,
   controller: AbortController
 ): Promise<void> {
   const emit = (ev: ChatEvent): void => {
     if (!sender.isDestroyed()) sender.send('chat:event', ev)
   }
-  const call = {
-    system: buildTutorSystemPrompt(req.lesson),
-    history: req.history,
-    signal: controller.signal,
-    onText: (text: string) => emit({ requestId: req.requestId, type: 'delta', text })
-  }
+  const db = getDb()
+  let reply = ''
 
   try {
-    if (req.provider === 'claude-code') {
+    const chat = repo.getChat(db, chatId)!
+    const lesson = repo.getLesson(db, chat.lessonId)!
+    const goal = repo.getGoal(db, lesson.goalId)!
+    const history = repo
+      .getChatMessages(db, chatId)
+      .filter((m) => m.content.trim())
+      .map(({ role, content }) => ({ role, content }))
+    if (history[history.length - 1]?.role !== 'user') {
+      throw new Error('Nothing to reply to.')
+    }
+
+    const system = buildTutorSystemPrompt({
+      goal: { title: goal.title, description: goal.description },
+      outline: goal.lessons.map((l) => ({ title: l.title, current: l.id === lesson.id })),
+      lesson: { title: lesson.title, markdown: lesson.contentMarkdown ?? '' },
+      learnerProfile: repo.getLearnerProfile(db),
+      materials: repo.getMaterialTexts(db, goal.id)
+    })
+    const call = {
+      system,
+      history,
+      signal: controller.signal,
+      onText: (text: string) => {
+        reply += text
+        emit({ requestId, type: 'delta', text })
+      }
+    }
+
+    const { provider } = await getSettingsView()
+    if (provider === 'claude-code') {
+      // Resume the session only if it has seen every message except the new one.
+      const resumable =
+        chat.claudeSessionId && chat.claudeSessionMessages === history.length - 1
+          ? chat.claudeSessionId
+          : undefined
       const { sessionId } = await streamFromClaudeCode({
         ...call,
-        sessionId: req.claudeSessionId,
+        sessionId: resumable,
         claudePath: await findClaudeExecutable()
       })
-      emit({ requestId: req.requestId, type: 'done', claudeSessionId: sessionId })
+      repo.appendMessage(db, chatId, { role: 'assistant', content: reply, provider })
+      repo.setChatClaudeSession(db, chatId, sessionId ?? null, history.length + 1)
     } else {
       await streamFromApi({ ...call, apiKey: getApiKey() })
-      emit({ requestId: req.requestId, type: 'done' })
+      repo.appendMessage(db, chatId, {
+        role: 'assistant',
+        content: reply,
+        provider,
+        model: API_MODEL
+      })
     }
+    emit({ requestId, type: 'done' })
   } catch (err) {
     if (controller.signal.aborted) {
-      emit({ requestId: req.requestId, type: 'done' })
+      // Keep whatever arrived before the stop. A Claude Code session cut off mid-reply
+      // can't be trusted to match what we stored, so start a fresh one next time.
+      if (reply.trim()) {
+        const { provider } = await getSettingsView()
+        repo.appendMessage(db, chatId, { role: 'assistant', content: reply, provider })
+      }
+      repo.setChatClaudeSession(db, chatId, null, 0)
+      emit({ requestId, type: 'done' })
       return
     }
     console.error('[chat]', err)
-    emit({
-      requestId: req.requestId,
-      type: 'error',
-      message: err instanceof Error ? err.message : String(err)
-    })
+    emit({ requestId, type: 'error', message: err instanceof Error ? err.message : String(err) })
   }
 }
 
@@ -71,16 +131,9 @@ function validate(req: ChatRequest): void {
   const ok =
     req &&
     typeof req.requestId === 'string' &&
-    (req.provider === 'api' || req.provider === 'claude-code') &&
-    typeof req.lesson?.title === 'string' &&
-    typeof req.lesson?.markdown === 'string' &&
-    req.lesson.markdown.length <= MAX_LESSON_CHARS &&
-    Array.isArray(req.history) &&
-    req.history.length > 0 &&
-    req.history.every(
-      (t) => (t.role === 'user' || t.role === 'assistant') && typeof t.content === 'string'
-    ) &&
-    req.history[req.history.length - 1].role === 'user' &&
-    (req.claudeSessionId === undefined || typeof req.claudeSessionId === 'string')
+    typeof req.lessonId === 'string' &&
+    (req.chatId === null || typeof req.chatId === 'string') &&
+    (req.text === null ||
+      (typeof req.text === 'string' && req.text.trim() && req.text.length <= MAX_MESSAGE_CHARS))
   if (!ok) throw new Error('Invalid chat request')
 }

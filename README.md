@@ -28,7 +28,31 @@ the main process (`src/main/tutor/`):
   `@anthropic-ai/claude-agent-sdk`, using its login. Tools and the user's Claude Code
   settings are disabled; sessions are resumed between turns.
 
-Conversations are kept in memory for now.
+Conversations are saved per lesson (several per lesson), along with each lesson's progress.
+
+## Database
+
+Local SQLite (`better-sqlite3` + Drizzle ORM), stored as `tyss.db` in the app's data folder
+(`~/Library/Application Support/tyss` on macOS). Attached files go in `materials/` next to it.
+
+```
+goals ─┬─ goal_materials     pasted text / attached files for the goal
+       └─ lessons (ordered)  title, objective, content, status, progress, time spent
+              └─ chats ── chat_messages
+learner_profile              one app-wide "about me" document
+```
+
+The schema lives in `src/main/db/schema.ts`. The SQL migrations generated from it are
+committed in `drizzle/`, and the app applies any pending ones at startup, so a fresh clone
+creates exactly the same database. To change the schema:
+
+```bash
+# 1. edit src/main/db/schema.ts
+npm run db:generate   # 2. writes a new drizzle/NNNN_*.sql migration
+# 3. review the SQL, commit schema + migration together
+```
+
+Never edit a migration that has been committed; add a new one instead.
 
 ## Markdown renderer (`src/renderer/src/markdown/`)
 

@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { LessonContext } from '../../../shared/chat'
+import { useEffect, useState } from 'react'
 import { Markdown } from '../markdown/Markdown'
 import { ChatPanel } from '../chat/ChatPanel'
-import { ChatIcon, GearIcon } from '../chat/icons'
-import { useAppSettings } from '../settings/appSettings'
+import { ChatIcon } from '../chat/icons'
+import { TopBar } from '../components/TopBar'
+import { useLoad } from '../lib/useLoad'
+import { useNav } from '../nav'
+import { useStudyTimer } from './useStudyTimer'
 
 const CHAT_OPEN_KEY = 'tyss.chatOpen'
 
@@ -16,10 +18,20 @@ function readChatOpen(): boolean {
 }
 
 /** The lesson viewer: rendered lesson content, with the tutor chat in a collapsible side panel. */
-export function LessonPage({ title, markdown }: LessonContext): React.JSX.Element {
+export function LessonPage({ lessonId }: { lessonId: string }): React.JSX.Element {
+  const { navigate } = useNav()
+  const lesson = useLoad(() => window.api.lessons.get(lessonId), [lessonId])
+  const l = lesson.data
+  const goal = useLoad(
+    () => (l ? window.api.goals.get(l.goalId) : Promise.resolve(null)),
+    [l?.goalId]
+  )
   const [chatOpen, setChatOpen] = useState(readChatOpen)
-  const { openSettings } = useAppSettings()
-  const lesson = useMemo(() => ({ title, markdown }), [title, markdown])
+
+  useStudyTimer(lessonId)
+  useEffect(() => {
+    void window.api.lessons.opened(lessonId)
+  }, [lessonId])
 
   useEffect(() => {
     try {
@@ -41,42 +53,79 @@ export function LessonPage({ title, markdown }: LessonContext): React.JSX.Elemen
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const lessons = goal.data?.lessons ?? []
+  const index = lessons.findIndex((x) => x.id === lessonId)
+  const next = index >= 0 ? lessons.slice(index + 1).find((x) => x.status === 'ready') : undefined
+  const completed = l?.progress === 'completed'
+
+  const toggleComplete = async (): Promise<void> => {
+    if (!l) return
+    await window.api.lessons.setProgress(lessonId, completed ? 'in_progress' : 'completed')
+    lesson.reload()
+  }
+
   return (
     <div className={`lesson-layout${chatOpen ? ' lesson-layout--chat-open' : ''}`}>
-      <main className="lesson">
-        <div className="lesson__toolbar">
-          <span className="lesson__crumb">{title}</span>
-          <div className="lesson__actions">
-            {!chatOpen ? (
-              <button
-                type="button"
-                className="lesson__ask"
-                onClick={() => setChatOpen(true)}
-                title="Open tutor (⌘J)"
-              >
-                <ChatIcon />
-                Ask the tutor
-              </button>
-            ) : null}
+      <div className="page lesson">
+        <TopBar
+          crumbs={[
+            { label: 'Goals', to: { page: 'home' } },
+            ...(l ? [{ label: l.goalTitle, to: { page: 'goal' as const, goalId: l.goalId } }] : []),
+            { label: l?.title ?? '…' }
+          ]}
+        >
+          {!chatOpen ? (
             <button
               type="button"
-              className="icon-btn"
-              onClick={openSettings}
-              aria-label="Settings"
-              title="Settings (⌘,)"
+              className="lesson__ask"
+              onClick={() => setChatOpen(true)}
+              title="Open tutor (⌘J)"
             >
-              <GearIcon />
+              <ChatIcon />
+              Ask the tutor
             </button>
-          </div>
-        </div>
-        <article className="lesson__content">
-          <Markdown content={markdown} />
-        </article>
-      </main>
-      {/* Kept mounted while hidden so the conversation survives collapsing the panel. */}
-      <div className="lesson-layout__chat" hidden={!chatOpen}>
-        <ChatPanel lesson={lesson} onClose={() => setChatOpen(false)} />
+          ) : null}
+        </TopBar>
+        <main className="page__body">
+          {lesson.error ? <p className="form__error">{lesson.error}</p> : null}
+          {l?.contentMarkdown ? (
+            <article className="lesson__content">
+              {index >= 0 ? (
+                <p className="lesson__position">
+                  Lesson {index + 1} of {lessons.length}
+                </p>
+              ) : null}
+              <Markdown content={l.contentMarkdown} />
+              <footer className="lesson__footer">
+                <button
+                  type="button"
+                  className={`btn${completed ? '' : ' btn--primary'}`}
+                  onClick={() => void toggleComplete()}
+                >
+                  {completed ? '✓ Completed · undo' : 'Mark as complete'}
+                </button>
+                {next ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => navigate({ page: 'lesson', lessonId: next.id })}
+                  >
+                    Next: {next.title} →
+                  </button>
+                ) : null}
+              </footer>
+            </article>
+          ) : l ? (
+            <p className="muted lesson__content">This lesson hasn&apos;t been written yet.</p>
+          ) : null}
+        </main>
       </div>
+      {/* Kept mounted while hidden so an in-progress reply keeps streaming. */}
+      {l?.contentMarkdown ? (
+        <div className="lesson-layout__chat" hidden={!chatOpen}>
+          <ChatPanel key={lessonId} lessonId={lessonId} onClose={() => setChatOpen(false)} />
+        </div>
+      ) : null}
     </div>
   )
 }

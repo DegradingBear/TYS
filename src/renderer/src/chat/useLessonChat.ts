@@ -1,39 +1,69 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChatTurn, LessonContext, ProviderId } from '../../../shared/chat'
+import type { ChatSummary, StoredMessage } from '../../../shared/data'
 
-export interface ChatMessage extends ChatTurn {
+export interface ChatMessage {
   id: string
+  role: 'user' | 'assistant'
+  content: string
   status: 'streaming' | 'done' | 'error'
   error?: string
 }
 
-interface ClaudeSession {
-  id: string
-  /** Number of conversation turns this session has seen. */
-  turns: number
-}
-
-/**
- * Conversation state for the lesson chat panel. Kept in memory for now; it will move
- * to the database when persistence is added.
- */
 export interface LessonChat {
+  chats: ChatSummary[]
+  /** The open conversation, or null for a new (not yet saved) one. */
+  chatId: string | null
   messages: ChatMessage[]
   busy: boolean
+  /** The last message is the student's with no reply (e.g. a failed request). */
+  awaitingReply: boolean
+  openChat: (chatId: string | null) => void
   send: (text: string) => void
   retry: () => void
   stop: () => void
-  reset: () => void
 }
 
-export function useLessonChat(lesson: LessonContext, provider: ProviderId): LessonChat {
+/**
+ * Tutor conversations for one lesson. Conversations are saved in the database by the
+ * main process; this hook shows them and streams new replies.
+ */
+export function useLessonChat(lessonId: string): LessonChat {
+  const [chats, setChats] = useState<ChatSummary[]>([])
+  const [chatId, setChatId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [activeRequest, setActiveRequest] = useState<string | null>(null)
-  const claudeSession = useRef<ClaudeSession | null>(null)
+  const [busy, setBusy] = useState(false)
+  const activeRequest = useRef<string | null>(null)
   // Deltas arrive per token; buffer them and render at most once per frame.
   const pending = useRef('')
   const frame = useRef<number | null>(null)
-  const activeRef = useRef<string | null>(null)
+
+  const refreshChats = useCallback(async () => {
+    const list = await window.api.chats.list(lessonId)
+    setChats(list)
+    return list
+  }, [lessonId])
+
+  const loadMessages = useCallback(async (id: string | null) => {
+    const stored = id ? await window.api.chats.messages(id) : []
+    setChatId(id)
+    setMessages(stored.map(toChatMessage))
+  }, [])
+
+  // Open the most recent conversation for this lesson.
+  useEffect(() => {
+    let live = true
+    void window.api.chats.list(lessonId).then(async (list) => {
+      const first = list[0]?.id ?? null
+      const stored = first ? await window.api.chats.messages(first) : []
+      if (!live) return
+      setChats(list)
+      setChatId(first)
+      setMessages(stored.map(toChatMessage))
+    })
+    return () => {
+      live = false
+    }
+  }, [lessonId])
 
   const flush = useCallback(() => {
     frame.current = null
@@ -49,7 +79,7 @@ export function useLessonChat(lesson: LessonContext, provider: ProviderId): Less
 
   useEffect(() => {
     return window.api.chat.onEvent((ev) => {
-      if (ev.requestId !== activeRef.current) return
+      if (ev.requestId !== activeRequest.current) return
       if (ev.type === 'delta') {
         pending.current += ev.text
         if (frame.current === null) frame.current = requestAnimationFrame(flush)
@@ -57,87 +87,84 @@ export function useLessonChat(lesson: LessonContext, provider: ProviderId): Less
       }
       if (frame.current !== null) cancelAnimationFrame(frame.current)
       flush()
-      activeRef.current = null
-      setActiveRequest(null)
+      activeRequest.current = null
+      setBusy(false)
       setMessages((ms) => {
         const last = ms[ms.length - 1]
         if (!last || last.role !== 'assistant') return ms
+        // An error leaves nothing saved for the reply: drop the empty bubble, keep the error.
         const updated: ChatMessage =
           ev.type === 'error'
             ? { ...last, status: 'error', error: ev.message }
             : { ...last, status: 'done' }
-        if (ev.type === 'done' && ev.claudeSessionId) {
-          // The session now holds every turn up to and including this reply.
-          claudeSession.current = { id: ev.claudeSessionId, turns: ms.length }
-        }
         return [...ms.slice(0, -1), updated]
       })
+      void refreshChats()
     })
-  }, [flush])
+  }, [flush, refreshChats])
 
   const start = useCallback(
-    (history: ChatMessage[]) => {
+    (text: string | null, base: ChatMessage[]) => {
       const requestId = crypto.randomUUID()
-      // A reply stopped before any text arrived is empty; the API rejects empty turns.
-      const turns: ChatTurn[] = history
-        .filter((m) => m.content.trim())
-        .map(({ role, content }) => ({ role, content }))
-      // Resume the Claude Code session only if it has seen every earlier turn
-      // (not the case after switching providers mid-conversation).
-      const session = claudeSession.current
-      const claudeSessionId =
-        provider === 'claude-code' && session && session.turns === turns.length - 1
-          ? session.id
-          : undefined
-
-      activeRef.current = requestId
-      setActiveRequest(requestId)
-      setMessages([
-        ...history,
-        { id: requestId, role: 'assistant', content: '', status: 'streaming' }
-      ])
+      activeRequest.current = requestId
+      setBusy(true)
+      const next = [...base]
+      if (text !== null)
+        next.push({ id: crypto.randomUUID(), role: 'user', content: text, status: 'done' })
+      next.push({ id: requestId, role: 'assistant', content: '', status: 'streaming' })
+      setMessages(next)
       window.api.chat
-        .send({ requestId, provider, lesson, history: turns, claudeSessionId })
+        .send({ requestId, lessonId, chatId, text })
+        .then((res) => setChatId(res.chatId))
         .catch((err: unknown) => {
-          activeRef.current = null
-          setActiveRequest(null)
+          activeRequest.current = null
+          setBusy(false)
           setMessages((ms) => [
             ...ms.slice(0, -1),
-            { ...ms[ms.length - 1], status: 'error', error: String(err) }
+            {
+              ...ms[ms.length - 1],
+              status: 'error',
+              error: err instanceof Error ? err.message : String(err)
+            }
           ])
         })
     },
-    [lesson, provider]
+    [lessonId, chatId]
   )
+
+  const settled = messages.filter((m) => m.status !== 'error')
 
   const send = useCallback(
     (text: string) => {
-      const content = text.trim()
-      if (!content || activeRef.current) return
-      // Drop a failed reply before continuing so the history stays user/assistant pairs.
-      const base = messages.filter((m) => m.status !== 'error')
-      start([...base, { id: crypto.randomUUID(), role: 'user', content, status: 'done' }])
+      if (!text.trim() || activeRequest.current) return
+      start(text.trim(), settled)
     },
-    [messages, start]
+    [settled, start]
   )
 
   const retry = useCallback(() => {
-    if (activeRef.current) return
-    const last = messages[messages.length - 1]
-    if (last?.role === 'assistant' && last.status === 'error') start(messages.slice(0, -1))
-  }, [messages, start])
+    if (activeRequest.current) return
+    start(null, settled)
+  }, [settled, start])
 
   const stop = useCallback(() => {
-    if (activeRef.current) void window.api.chat.cancel(activeRef.current)
+    if (activeRequest.current) void window.api.chat.cancel(activeRequest.current)
   }, [])
 
-  const reset = useCallback(() => {
-    stop()
-    activeRef.current = null
-    setActiveRequest(null)
-    claudeSession.current = null
-    setMessages([])
-  }, [stop])
+  const openChat = useCallback(
+    (id: string | null) => {
+      if (activeRequest.current) return
+      void loadMessages(id)
+    },
+    [loadMessages]
+  )
 
-  return { messages, busy: activeRequest !== null, send, retry, stop, reset }
+  const last = messages[messages.length - 1]
+  const awaitingReply = !busy && !!chatId && (last?.role === 'user' || last?.status === 'error')
+
+  return { chats, chatId, messages, busy, awaitingReply, openChat, send, retry, stop }
+}
+
+function toChatMessage(m: StoredMessage): ChatMessage {
+  return { id: m.id, role: m.role, content: m.content, status: 'done' }
 }

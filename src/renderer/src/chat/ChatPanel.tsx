@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { API_MODEL_LABEL, type LessonContext, type ProviderId } from '../../../shared/chat'
+import { API_MODEL_LABEL, type ProviderId } from '../../../shared/chat'
+import { timeAgo } from '../lib/format'
 import { Markdown } from '../markdown/Markdown'
 import { useAppSettings } from '../settings/appSettings'
 import { useLessonChat, type ChatMessage } from './useLessonChat'
@@ -13,16 +14,17 @@ const SUGGESTIONS = [
 ]
 
 export function ChatPanel({
-  lesson,
+  lessonId,
   onClose
 }: {
-  lesson: LessonContext
+  lessonId: string
   onClose: () => void
 }): React.JSX.Element {
   // The provider is an app-wide setting (Settings dialog), not chosen per chat.
   const { settings, openSettings } = useAppSettings()
   const provider: ProviderId = settings?.provider ?? 'api'
-  const { messages, busy, send, retry, stop, reset } = useLessonChat(lesson, provider)
+  const chat = useLessonChat(lessonId)
+  const { chats, chatId, messages, busy, awaitingReply, openChat, send, retry, stop } = chat
   const [draft, setDraft] = useState('')
 
   const submit = (text = draft): void => {
@@ -40,8 +42,28 @@ export function ChatPanel({
     <aside className="chat" aria-label="Tutor chat">
       <header className="chat__header">
         <div className="chat__title">Tutor</div>
+        {chats.length ? (
+          <select
+            className="chat__history"
+            value={chatId ?? ''}
+            onChange={(e) => openChat(e.target.value || null)}
+            disabled={busy}
+            aria-label="Conversation"
+          >
+            <option value="">New conversation</option>
+            {chats.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title || 'Untitled'} · {timeAgo(c.updatedAt)}
+              </option>
+            ))}
+          </select>
+        ) : null}
         <div className="chat__header-actions">
-          <IconButton label="New conversation" onClick={reset} disabled={!messages.length}>
+          <IconButton
+            label="New conversation"
+            onClick={() => openChat(null)}
+            disabled={busy || chatId === null}
+          >
             <NewChatIcon />
           </IconButton>
           <IconButton label="Close tutor" onClick={onClose}>
@@ -50,7 +72,12 @@ export function ChatPanel({
         </div>
       </header>
 
-      <MessageList messages={messages} onRetry={retry} onSuggestion={submit} />
+      <MessageList
+        messages={messages}
+        awaitingReply={awaitingReply}
+        onRetry={retry}
+        onSuggestion={submit}
+      />
 
       {notReady ? <div className="chat__notice">{notReady}</div> : null}
 
@@ -91,10 +118,12 @@ export function ChatPanel({
 
 function MessageList({
   messages,
+  awaitingReply,
   onRetry,
   onSuggestion
 }: {
   messages: ChatMessage[]
+  awaitingReply: boolean
   onRetry: () => void
   onSuggestion: (text: string) => void
 }): React.JSX.Element {
@@ -131,7 +160,7 @@ function MessageList({
         stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
       }}
     >
-      {messages.map((m, i) =>
+      {messages.map((m) =>
         m.role === 'user' ? (
           <div key={m.id} className="msg msg--user">
             {m.content}
@@ -143,19 +172,22 @@ function MessageList({
             {m.status === 'done' && !m.content ? (
               <span className="msg__muted">Stopped.</span>
             ) : null}
-            {m.status === 'error' ? (
-              <div className="msg__error">
-                {m.error}
-                {i === messages.length - 1 ? (
-                  <button type="button" onClick={onRetry}>
-                    Retry
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
+            {m.status === 'error' ? <div className="msg__error">{m.error}</div> : null}
           </div>
         )
       )}
+      {awaitingReply ? (
+        <div className="msg__retry">
+          <span>
+            {messages[messages.length - 1]?.status === 'error'
+              ? 'The reply failed.'
+              : 'No reply yet.'}
+          </span>
+          <button type="button" onClick={onRetry}>
+            Retry
+          </button>
+        </div>
+      ) : null}
     </div>
   )
 }

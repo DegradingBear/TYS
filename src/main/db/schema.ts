@@ -1,0 +1,195 @@
+/**
+ * Database schema: the single source of truth for the SQLite layout.
+ *
+ * Never edit the database by hand and never edit an existing migration. To change the
+ * schema: edit this file, run `npm run db:generate`, review the new SQL file in
+ * `drizzle/`, and commit both. The app applies pending migrations on startup, so every
+ * install (and every fresh clone) ends up with the same database.
+ *
+ * Conventions:
+ *  - ids are UUID strings (generated in app code)
+ *  - timestamps are Unix epoch milliseconds (INTEGER)
+ *  - enums are TEXT with a CHECK constraint
+ *  - child rows are deleted with their parent (ON DELETE CASCADE)
+ */
+/* eslint-disable @typescript-eslint/explicit-function-return-type -- Drizzle column builders carry inferred types */
+import { sql } from 'drizzle-orm'
+import { check, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+
+const id = () =>
+  text('id')
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID())
+const createdAt = () =>
+  integer('created_at')
+    .notNull()
+    .$defaultFn(() => Date.now())
+const updatedAt = () =>
+  integer('updated_at')
+    .notNull()
+    .$defaultFn(() => Date.now())
+    .$onUpdateFn(() => Date.now())
+
+export const GOAL_STATUSES = ['active', 'completed', 'archived'] as const
+export const MATERIAL_KINDS = ['text', 'file'] as const
+export const LESSON_STATUSES = ['planned', 'ready'] as const
+export const LESSON_PROGRESS = ['not_started', 'in_progress', 'completed'] as const
+export const MESSAGE_ROLES = ['user', 'assistant'] as const
+
+const inList = (column: string, values: readonly string[]) =>
+  sql.raw(`${column} IN (${values.map((v) => `'${v}'`).join(', ')})`)
+
+/**
+ * A learning goal, e.g. "Understand how vaccines train the immune system" or
+ * "Be able to answer A-level mechanics questions like these". Groups an ordered set of lessons.
+ */
+export const goals = sqliteTable(
+  'goals',
+  {
+    id: id(),
+    title: text('title').notNull(),
+    /** The goal in the learner's own words. */
+    description: text('description').notNull().default(''),
+    status: text('status', { enum: GOAL_STATUSES }).notNull().default('active'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt()
+  },
+  (t) => [
+    check('goals_status_check', inList('status', GOAL_STATUSES)),
+    index('goals_status_idx').on(t.status)
+  ]
+)
+
+/**
+ * Source material attached to a goal: pasted text (e.g. example exam questions, notes) or
+ * a file. Files live in the app data folder under `materials/`; `filePath` is relative to it.
+ */
+export const goalMaterials = sqliteTable(
+  'goal_materials',
+  {
+    id: id(),
+    goalId: text('goal_id')
+      .notNull()
+      .references(() => goals.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: MATERIAL_KINDS }).notNull(),
+    /** Display name: the file name, or a short label for pasted text. */
+    name: text('name').notNull(),
+    /** The pasted text, or text extracted from the file (null until extracted). */
+    textContent: text('text_content'),
+    filePath: text('file_path'),
+    mimeType: text('mime_type'),
+    sizeBytes: integer('size_bytes'),
+    position: integer('position').notNull(),
+    createdAt: createdAt()
+  },
+  (t) => [
+    check('goal_materials_kind_check', inList('kind', MATERIAL_KINDS)),
+    check(
+      'goal_materials_content_check',
+      sql`(kind = 'text' AND text_content IS NOT NULL) OR (kind = 'file' AND file_path IS NOT NULL)`
+    ),
+    index('goal_materials_goal_idx').on(t.goalId, t.position)
+  ]
+)
+
+/** One lesson in a goal. `position` orders lessons within their goal (0-based, contiguous). */
+export const lessons = sqliteTable(
+  'lessons',
+  {
+    id: id(),
+    goalId: text('goal_id')
+      .notNull()
+      .references(() => goals.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    title: text('title').notNull(),
+    /** What the learner should be able to do after this lesson. */
+    objective: text('objective').notNull().default(''),
+    /** planned: outlined, no content yet. ready: content is written. */
+    status: text('status', { enum: LESSON_STATUSES }).notNull().default('planned'),
+    /** Lesson body (markdown with LaTeX and tutor tags). Null while planned. */
+    contentMarkdown: text('content_markdown'),
+    /** Which model/provider wrote the content, e.g. "claude-opus-5-5 (api)". */
+    generatedWith: text('generated_with'),
+    generatedAt: integer('generated_at'),
+    // progress
+    progress: text('progress', { enum: LESSON_PROGRESS }).notNull().default('not_started'),
+    lastOpenedAt: integer('last_opened_at'),
+    timeSpentSeconds: integer('time_spent_seconds').notNull().default(0),
+    completedAt: integer('completed_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt()
+  },
+  (t) => [
+    check('lessons_status_check', inList('status', LESSON_STATUSES)),
+    check('lessons_progress_check', inList('progress', LESSON_PROGRESS)),
+    check(
+      'lessons_ready_has_content_check',
+      sql`status <> 'ready' OR content_markdown IS NOT NULL`
+    ),
+    index('lessons_goal_position_idx').on(t.goalId, t.position)
+  ]
+)
+
+/** A tutor conversation about one lesson. A lesson can have many. */
+export const chats = sqliteTable(
+  'chats',
+  {
+    id: id(),
+    lessonId: text('lesson_id')
+      .notNull()
+      .references(() => lessons.id, { onDelete: 'cascade' }),
+    /** Short label, from the first user message. */
+    title: text('title').notNull().default(''),
+    /**
+     * Claude Code provider only: the session holding this conversation, and how many
+     * messages it has seen. Resumed only while it has seen every message.
+     */
+    claudeSessionId: text('claude_session_id'),
+    claudeSessionMessages: integer('claude_session_messages').notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt()
+  },
+  (t) => [index('chats_lesson_idx').on(t.lessonId, t.updatedAt)]
+)
+
+export const chatMessages = sqliteTable(
+  'chat_messages',
+  {
+    id: id(),
+    chatId: text('chat_id')
+      .notNull()
+      .references(() => chats.id, { onDelete: 'cascade' }),
+    /** Order within the chat (0-based). */
+    seq: integer('seq').notNull(),
+    role: text('role', { enum: MESSAGE_ROLES }).notNull(),
+    content: text('content').notNull(),
+    /** Assistant messages: which provider/model replied. */
+    provider: text('provider'),
+    model: text('model'),
+    createdAt: createdAt()
+  },
+  (t) => [
+    check('chat_messages_role_check', inList('role', MESSAGE_ROLES)),
+    index('chat_messages_chat_seq_idx').on(t.chatId, t.seq)
+  ]
+)
+
+/**
+ * App-wide "about the learner" document (background, level, preferences) that the AI can
+ * consult for any goal. Single row: id is always 1.
+ */
+export const learnerProfile = sqliteTable(
+  'learner_profile',
+  {
+    id: integer('id').primaryKey(),
+    contentMarkdown: text('content_markdown').notNull().default(''),
+    updatedAt: updatedAt()
+  },
+  () => [check('learner_profile_singleton_check', sql`id = 1`)]
+)
+
+export type Goal = typeof goals.$inferSelect
+export type GoalMaterial = typeof goalMaterials.$inferSelect
+export type Lesson = typeof lessons.$inferSelect
+export type Chat = typeof chats.$inferSelect
+export type ChatMessage = typeof chatMessages.$inferSelect

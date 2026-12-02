@@ -145,8 +145,60 @@ export function SettingsDialog({
           </section>
         )}
 
+        <LearnerProfileSection />
+
         {error ? <p className="settings__error">{error}</p> : null}
       </div>
     </dialog>
+  )
+}
+
+/** The app-wide "about me" document the tutor reads for every goal. */
+function LearnerProfileSection(): React.JSX.Element {
+  const [text, setText] = useState<string | null>(null)
+  const [saved, setSaved] = useState('')
+  const [status, setStatus] = useState<string | null>(null)
+
+  useEffect(() => {
+    void window.api.profile.get().then((t) => {
+      setText(t)
+      setSaved(t)
+    })
+  }, [])
+
+  return (
+    <section className="settings__section">
+      <h3>About you</h3>
+      <p className="settings__hint">
+        Your background, level and what you&apos;re studying for. The tutor reads this for every
+        goal.
+      </p>
+      <textarea
+        className="settings__textarea"
+        rows={4}
+        value={text ?? ''}
+        disabled={text === null}
+        onChange={(e) => {
+          setText(e.target.value)
+          setStatus(null)
+        }}
+        placeholder="e.g. Second-year engineering student. Comfortable with algebra, rusty on calculus. Prefer worked examples."
+      />
+      <div className="settings__row settings__row--end">
+        {status ? <span className="settings__saved">{status}</span> : null}
+        <button
+          type="button"
+          disabled={text === null || text === saved}
+          onClick={() =>
+            void window.api.profile.set(text ?? '').then(() => {
+              setSaved(text ?? '')
+              setStatus('Saved')
+            })
+          }
+        >
+          Save
+        </button>
+      </div>
+    </section>
   )
 }

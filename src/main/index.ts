@@ -1,8 +1,11 @@
-import { app, shell, BrowserWindow } from 'electron'
+import { app, shell, BrowserWindow, dialog, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerChatIpc } from './tutor/chatService'
+import { registerDataIpc } from './dataIpc'
+import { closeDb, getDb } from './db'
+import { getSettingsView, updateSettings } from './settings'
 
 const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 
@@ -64,6 +67,21 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
+  // Create/migrate the database before any window can ask for data.
+  try {
+    getDb()
+  } catch (err) {
+    console.error('[db]', err)
+    dialog.showErrorBox(
+      'TYSS could not open its database',
+      err instanceof Error ? err.message : String(err)
+    )
+    app.quit()
+    return
+  }
+  ipcMain.handle('settings:get', () => getSettingsView())
+  ipcMain.handle('settings:update', (_e, update) => updateSettings(update))
+  registerDataIpc()
   registerChatIpc()
   createWindow()
 
@@ -71,6 +89,8 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
+
+app.on('will-quit', () => closeDb())
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
