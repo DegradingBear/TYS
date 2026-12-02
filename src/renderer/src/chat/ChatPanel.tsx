@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { API_MODEL_LABEL, type LessonContext, type ProviderId } from '../../../shared/chat'
 import { Markdown } from '../markdown/Markdown'
-import { useSettings } from './useSettings'
+import { useAppSettings } from '../settings/appSettings'
 import { useLessonChat, type ChatMessage } from './useLessonChat'
-import { SettingsPanel } from './SettingsPanel'
-import { CloseIcon, GearIcon, NewChatIcon, SendIcon, StopIcon } from './icons'
+import { CloseIcon, NewChatIcon, SendIcon, StopIcon } from './icons'
 
 const SUGGESTIONS = [
   'Summarize this lesson in 3 bullet points',
@@ -20,11 +19,11 @@ export function ChatPanel({
   lesson: LessonContext
   onClose: () => void
 }): React.JSX.Element {
-  const { settings, update, error: settingsError } = useSettings()
+  // The provider is an app-wide setting (Settings dialog), not chosen per chat.
+  const { settings, openSettings } = useAppSettings()
   const provider: ProviderId = settings?.provider ?? 'api'
   const { messages, busy, send, retry, stop, reset } = useLessonChat(lesson, provider)
   const [draft, setDraft] = useState('')
-  const [showSettings, setShowSettings] = useState(false)
 
   const submit = (text = draft): void => {
     if (!text.trim() || busy) return
@@ -34,46 +33,22 @@ export function ChatPanel({
 
   const notReady =
     settings && provider === 'claude-code' && !settings.claudePath
-      ? 'Claude Code was not found on this computer. Install it, or switch to the API.'
+      ? 'Claude Code was not found on this computer. Install it, or switch to the API in Settings.'
       : null
 
   return (
     <aside className="chat" aria-label="Tutor chat">
       <header className="chat__header">
         <div className="chat__title">Tutor</div>
-        <select
-          className="chat__provider"
-          value={provider}
-          onChange={(e) => void update({ provider: e.target.value as ProviderId })}
-          aria-label="AI provider"
-          disabled={!settings}
-        >
-          <option value="api">Claude API</option>
-          <option value="claude-code">Claude Code (local)</option>
-        </select>
         <div className="chat__header-actions">
           <IconButton label="New conversation" onClick={reset} disabled={!messages.length}>
             <NewChatIcon />
-          </IconButton>
-          <IconButton
-            label="Settings"
-            onClick={() => setShowSettings((s) => !s)}
-            pressed={showSettings}
-          >
-            <GearIcon />
           </IconButton>
           <IconButton label="Close tutor" onClick={onClose}>
             <CloseIcon />
           </IconButton>
         </div>
       </header>
-
-      {showSettings && settings ? (
-        <SettingsPanel settings={settings} update={update} onDone={() => setShowSettings(false)} />
-      ) : null}
-      {settingsError ? (
-        <div className="chat__notice chat__notice--error">{settingsError}</div>
-      ) : null}
 
       <MessageList messages={messages} onRetry={retry} onSuggestion={submit} />
 
@@ -102,9 +77,14 @@ export function ChatPanel({
           </button>
         )}
       </form>
-      <div className="chat__footer">
+      <button
+        type="button"
+        className="chat__footer"
+        onClick={openSettings}
+        title="Change the AI provider in Settings"
+      >
         {provider === 'api' ? `${API_MODEL_LABEL} · Claude API` : 'Claude Code · your local login'}
-      </div>
+      </button>
     </aside>
   )
 }
@@ -220,13 +200,11 @@ function IconButton({
   label,
   onClick,
   disabled,
-  pressed,
   children
 }: {
   label: string
   onClick: () => void
   disabled?: boolean
-  pressed?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -236,7 +214,6 @@ function IconButton({
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      aria-pressed={pressed}
       title={label}
     >
       {children}

@@ -17,11 +17,12 @@ npm run build:mac  # package (also build:win / build:linux)
 The lesson viewer (`src/renderer/src/lesson/`) shows the rendered lesson with a collapsible
 tutor chat on the right (toggle with ⌘J / Ctrl+J). The tutor gets the whole lesson as context.
 
-Two providers, switchable in the chat header (main process, `src/main/tutor/`):
+Two providers, chosen once for the whole app in **Settings** (gear icon or ⌘,), implemented in
+the main process (`src/main/tutor/`):
 
 - **Claude API**: Claude Opus 5.5 via `@anthropic-ai/sdk`, streamed. The lesson sits in a
   cached system prompt. Server-side refusal fallback is enabled (`fallbacks: "default"`).
-  The API key is set in the chat settings and stored encrypted with `safeStorage`;
+  The API key is set in Settings and stored encrypted with `safeStorage`;
   without one, `ANTHROPIC_API_KEY` is used.
 - **Claude Code (local)**: runs the user's installed `claude` through
   `@anthropic-ai/claude-agent-sdk`, using its login. Tools and the user's Claude Code

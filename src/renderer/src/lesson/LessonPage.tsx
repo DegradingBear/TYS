@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { LessonContext } from '../../../shared/chat'
 import { Markdown } from '../markdown/Markdown'
 import { ChatPanel } from '../chat/ChatPanel'
-import { ChatIcon } from '../chat/icons'
+import { ChatIcon, GearIcon } from '../chat/icons'
+import { useAppSettings } from '../settings/appSettings'
 
 const CHAT_OPEN_KEY = 'tyss.chatOpen'
 
@@ -17,6 +18,7 @@ function readChatOpen(): boolean {
 /** The lesson viewer: rendered lesson content, with the tutor chat in a collapsible side panel. */
 export function LessonPage({ title, markdown }: LessonContext): React.JSX.Element {
   const [chatOpen, setChatOpen] = useState(readChatOpen)
+  const { openSettings } = useAppSettings()
   const lesson = useMemo(() => ({ title, markdown }), [title, markdown])
 
   useEffect(() => {
@@ -44,17 +46,28 @@ export function LessonPage({ title, markdown }: LessonContext): React.JSX.Elemen
       <main className="lesson">
         <div className="lesson__toolbar">
           <span className="lesson__crumb">{title}</span>
-          {!chatOpen ? (
+          <div className="lesson__actions">
+            {!chatOpen ? (
+              <button
+                type="button"
+                className="lesson__ask"
+                onClick={() => setChatOpen(true)}
+                title="Open tutor (⌘J)"
+              >
+                <ChatIcon />
+                Ask the tutor
+              </button>
+            ) : null}
             <button
               type="button"
-              className="lesson__ask"
-              onClick={() => setChatOpen(true)}
-              title="Open tutor (⌘J)"
+              className="icon-btn"
+              onClick={openSettings}
+              aria-label="Settings"
+              title="Settings (⌘,)"
             >
-              <ChatIcon />
-              Ask the tutor
+              <GearIcon />
             </button>
-          ) : null}
+          </div>
         </div>
         <article className="lesson__content">
           <Markdown content={markdown} />

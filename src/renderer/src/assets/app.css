@@ -138,14 +138,6 @@ textarea {
 .chat__title {
   font-weight: 600;
 }
-.chat__provider {
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-bg);
-  font-size: 12px;
-  padding: 3px 6px;
-  min-width: 0;
-}
 .chat__header-actions {
   margin-left: auto;
   display: flex;
@@ -163,8 +155,7 @@ textarea {
   color: var(--color-muted);
   cursor: pointer;
 }
-.icon-btn:hover:not(:disabled),
-.icon-btn[aria-pressed='true'] {
+.icon-btn:hover:not(:disabled) {
   background: var(--color-surface-2);
   color: var(--color-fg);
 }
@@ -338,56 +329,132 @@ textarea {
 }
 
 .chat__footer {
-  padding: 6px 12px 10px;
+  align-self: center;
+  margin: 4px 0 6px;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
   font-size: 11px;
   color: var(--color-muted);
-  text-align: center;
+  cursor: pointer;
+}
+.chat__footer:hover {
+  background: var(--color-surface-2);
+  color: var(--color-fg);
 }
 
-/* ---------- Settings ---------- */
-.chat-settings {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-bg);
-  font-size: 13px;
+.lesson__actions {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  gap: 6px;
 }
-.chat-settings h3 {
+
+/* ---------- Settings dialog ---------- */
+.settings {
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100% - 64px);
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
+}
+.settings::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+.settings__inner {
+  padding: 8px 24px 24px;
+}
+.settings__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -8px 4px 0;
+}
+.settings__header h2 {
+  font-size: 17px;
+  margin: 12px 0;
+}
+.settings__section + .settings__section {
+  margin-top: 20px;
+}
+.settings__section h3 {
   font-size: 13px;
-  margin: 0 0 4px;
+  margin: 0 0 2px;
 }
-.chat-settings__status {
-  margin: 0 0 8px;
+.settings__hint {
+  margin: 0 0 10px;
+  font-size: 13px;
   color: var(--color-muted);
   overflow-wrap: anywhere;
 }
-.chat-settings__row {
+.settings__hint code {
+  font-size: 12px;
+}
+.settings__options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.settings__option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.settings__option.is-selected {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 7%, transparent);
+}
+.settings__option input {
+  margin-top: 3px;
+  accent-color: var(--color-accent);
+}
+.settings__option-body {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+.settings__warn {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #cf222e;
+}
+.settings__row {
   display: flex;
   gap: 6px;
 }
-.chat-settings__row input {
+.settings__row input {
   flex: 1;
   min-width: 0;
-  padding: 5px 8px;
+  padding: 6px 10px;
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--color-surface);
 }
-.chat-settings button {
-  padding: 5px 10px;
+.settings__row button {
+  padding: 6px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--color-surface);
   cursor: pointer;
 }
-.chat-settings button:disabled {
+.settings__row button:disabled {
   opacity: 0.5;
   cursor: default;
 }
-.chat-settings__done {
-  align-self: flex-end;
+.settings__error {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: #cf222e;
 }
 
 /* Narrow windows: the chat overlays the lesson instead of squeezing it. */
